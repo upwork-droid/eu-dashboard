@@ -4,7 +4,7 @@
   export AUTH0_DOMAIN=<that tenant's domain>  AUTH0_MGMT_TOKEN="$(pbpaste)"
   ~/miniconda3/envs/profile_analysis/bin/python hosting/auth0/remove.py            # lists what it would delete, then asks you to type the domain
 
-Deletes, if present: the apps "EU TPD dashboard dev" and "EU TPD dashboard", the roles eu-user and eu-admin, the post-login Action "eu-add-roles"
+Deletes, if present: the app "EU dashboard" (and the two it replaced, "EU TPD dashboard dev" and "EU TPD dashboard"), the roles eu-user and eu-admin, the post-login Action "eu-add-roles"
 (taken out of the flow first), and the dashboard's login database "eu-users" (with its accounts; add --keep-database to keep it).
 Other apps, roles, actions and connections are left as they are.
 
@@ -18,7 +18,7 @@ import sys
 
 from mgmt import ROLE_ADMIN, ROLE_USER, connect, db_connection, die
 
-APPS = ("EU TPD dashboard dev", "EU TPD dashboard")
+APPS = ("EU dashboard", "EU TPD dashboard dev", "EU TPD dashboard")
 ACTION = "eu-add-roles"
 
 

@@ -6,10 +6,10 @@
         --prod-url https://<cloud run service>.run.app --store-prod-secrets research-tool-pro1
 
 Creates or updates:
-  - two Regular Web Applications: "EU TPD dashboard dev" (the --dev-url addresses, default http://localhost:8080) and "EU TPD dashboard" (the --prod-url ones);
+  - ONE Regular Web Application, "EU dashboard", for the --dev-url addresses (default http://localhost:8080) and the --prod-url ones;
     callback <url>/auth/callback, logout <url>/, ID token signed RS256 (app/auth.py checks it against the tenant's keys);
   - the roles eu-user and eu-admin (only these open the dashboard);
-  - a post-login Action "eu-add-roles" that puts the user's eu-* roles in the ID token claim https://eu-tpd/roles
+  - a post-login Action "eu-add-roles" that puts the user's eu-* roles in the ID token claim https://eu-dashboard/roles
     (other Actions and claims are left alone);
   - the dashboard's own login database "eu-users" (sign-up off, brute-force protection on): the dashboard apps use ONLY it and are detached
     from every other connection (Username-Password-Authentication, Google, ...), so its accounts and passwords are separate
@@ -33,6 +33,8 @@ from mgmt import (CHATBOT_ENV, CONFIG, DB_CONNECTION, ROLE_ADMIN, ROLE_USER, ROL
                   read_env_file, write_env)
 
 ACTION = "eu-add-roles"
+APP = "EU dashboard"   # ONE Auth0 app for the project: its local address and its live one
+OLD_APPS = ("EU TPD dashboard dev", "EU TPD dashboard")   # the two apps it replaces (20 Nov): deleted when found
 ACTION_CODE = """\
 exports.onExecutePostLogin = async (event, api) => {{
   // the dashboard's roles only (no other roles go in this claim)
@@ -105,7 +107,7 @@ def upsert_action(api: Auth0, claim: str) -> None:
 
 
 def upsert_roles(api: Auth0) -> None:
-    for role, what in ((ROLE_USER, "can use the EU TPD dashboard"), (ROLE_ADMIN, "dashboard user + admin")):
+    for role, what in ((ROLE_USER, "can use the EU dashboard"), (ROLE_ADMIN, "dashboard user + admin")):
         if any(r.get("name") == role for r in api.get("/roles", params={"name_filter": role})):
             print(f"  role '{role}' exists")
         else:
@@ -123,7 +125,7 @@ def connections(api: Auth0, client_ids: list[str], name: str) -> None:
               # a username (e.g. eu_user_1) as well as the email: log in with either
               "requires_username": True, "validation": {"username": {"min": 3, "max": 30}}}
     if not db:
-        db = api.post("/connections", {"name": name, "strategy": "auth0", "display_name": "EU TPD dashboard", "options": wanted})
+        db = api.post("/connections", {"name": name, "strategy": "auth0", "display_name": "EU dashboard", "options": wanted})
         print(f"  created login database '{name}' (sign-up off, usernames on)")
     else:
         options = dict(db.get("options") or {})
@@ -162,13 +164,16 @@ def main() -> int:
     a = ap.parse_args()
 
     api = connect()
-    print("Applications:")
-    dev = upsert_client(api, "EU TPD dashboard dev", a.dev_url or ["http://localhost:8080"])
-    prod = upsert_client(api, "EU TPD dashboard", a.prod_url) if a.prod_url else None
-    if not prod:
-        print("  (prod app skipped: give --prod-url)")
+    print("Application:")
+    app = upsert_client(api, APP, list(dict.fromkeys((a.dev_url or ["http://localhost:8080"]) + a.prod_url)))
+    if not a.prod_url:
+        print("  (local address only: give --prod-url for the live one)")
+    for c in api.get("/clients", params={"fields": "client_id,name", "include_fields": "true", "per_page": 100}):
+        if c.get("name") in OLD_APPS:
+            api.delete(f"/clients/{c['client_id']}")
+            print(f"  deleted old app '{c['name']}' ({c['client_id']})")
     print("Connections:")
-    connections(api, [dev["client_id"]] + ([prod["client_id"]] if prod else []), a.db_connection)
+    connections(api, [app["client_id"]], a.db_connection)
     write_env(CONFIG, {"AUTH0_DB_CONNECTION": a.db_connection})
     allow_admin_app(api, a.db_connection)
     print(f"  '{a.db_connection}': on for the admin app this token belongs to (needed to create users; it can't log anyone in)")
@@ -178,20 +183,23 @@ def main() -> int:
     upsert_action(api, a.roles_claim)
 
     if not a.no_write_env:
-        print("Local settings (dev app):")
-        env = {"AUTH0_DOMAIN": api.domain, "AUTH0_CLIENT_ID": dev["client_id"], "AUTH0_CLIENT_SECRET": dev["client_secret"],
+        print("Local settings (the same app):")
+        env = {"AUTH0_DOMAIN": api.domain, "AUTH0_CLIENT_ID": app["client_id"], "AUTH0_CLIENT_SECRET": app["client_secret"],
                "AUTH0_ROLES_CLAIM": a.roles_claim}
         if len(read_env_file(CHATBOT_ENV).get("SESSION_SECRET", "")) < 32:
             env["SESSION_SECRET"] = secrets.token_urlsafe(48)
         write_env(CHATBOT_ENV, env)
-    if prod and a.store_prod_secrets:
-        print("GCP Secret Manager (prod app):")
-        gcloud_secret(a.store_prod_secrets, "eu-auth0-client-secret", prod["client_secret"])
-        gcloud_secret(a.store_prod_secrets, "eu-session-secret", secrets.token_urlsafe(48))
+    if a.store_prod_secrets:
+        print("GCP Secret Manager:")
+        gcloud_secret(a.store_prod_secrets, "eu-auth0-client-secret", app["client_secret"])
+        # the session secret signs the login cookies: kept when it exists, so a re-run doesn't log everyone out
+        if subprocess.run(["gcloud", "secrets", "describe", "eu-session-secret", "--project", a.store_prod_secrets], capture_output=True).returncode:
+            gcloud_secret(a.store_prod_secrets, "eu-session-secret", secrets.token_urlsafe(48))
+        else:
+            print("  secret eu-session-secret: kept")
     print("\nDone.")
     print(f"  AUTH0_DOMAIN={api.domain}")
-    if prod:
-        print(f"  prod AUTH0_CLIENT_ID={prod['client_id']}   (deploy: AUTH0_DOMAIN=... AUTH0_CLIENT_ID=... bash hosting/deploy_cloudrun.sh ...)")
+    print(f"  AUTH0_CLIENT_ID={app['client_id']}   (deploy: AUTH0_DOMAIN=... AUTH0_CLIENT_ID=... bash hosting/deploy_cloudrun.sh)")
     print("  next: add people with  ~/miniconda3/envs/profile_analysis/bin/python hosting/auth0/users.py add <email>")
     return 0
 

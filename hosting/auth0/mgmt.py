@@ -29,7 +29,7 @@ CONFIG = HERE / ".auth0-provision.env"
 CHATBOT_ENV = ROOT / "hosting" / "login" / ".env"   # the dev app's settings, for a local run of the login service
 TIMEOUT = 30
 
-ROLES_CLAIM = "https://eu-tpd/roles"
+ROLES_CLAIM = "https://eu-dashboard/roles"
 ROLE_USER, ROLE_ADMIN = "eu-user", "eu-admin"
 DB_CONNECTION = "eu-users"   # the EU dashboard's own login database in the shared tenant (KAI's is kai-users)
                               # (Username-Password-Authentication). provision.py creates it; override with AUTH0_DB_CONNECTION.

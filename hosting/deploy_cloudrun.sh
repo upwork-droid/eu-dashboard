@@ -1,22 +1,22 @@
 #!/bin/bash
-# Build the EU TPD dashboard container and deploy it to Cloud Run, behind its own Auth0 login (no chatbot yet).
+# Build the EU dashboard container and deploy it to Cloud Run, behind its own Auth0 login (no chatbot yet).
 # Usage (from the EU_TPD_dashboard folder):
-#   AUTH0_DOMAIN=trustlogin.eu.auth0.com AUTH0_CLIENT_ID=<id of the "EU TPD dashboard" app> VERSION=v1.0 \
+#   AUTH0_DOMAIN=trustlogin.eu.auth0.com AUTH0_CLIENT_ID=<id of the "EU dashboard" app> VERSION=v1.0 \
 #       bash hosting/deploy_cloudrun.sh [PROJECT_ID] [SERVICE_NAME] [REGION]
-#   defaults: research-tool-pro1, eu-tpd-dashboard, asia-southeast1 (Singapore, next to KAI)
+#   defaults: research-tool-pro1, eu-dashboard, asia-southeast1 (Singapore, next to KAI)
 # Needs: gcloud installed and logged in. Docker is NOT needed locally: Cloud Build builds the image from hosting/Dockerfile.
-# Login: the "EU TPD dashboard" app in the Auth0 tenant shared with KAI (trustlogin.eu.auth0.com) (hosting/auth0/provision.py makes it, its roles eu-user / eu-admin and
-#   the claim https://eu-tpd/roles). Its client secret and a session secret come from Secret Manager (eu-auth0-client-secret,
+# Login: the "EU dashboard" app in the Auth0 tenant shared with KAI (trustlogin.eu.auth0.com) (hosting/auth0/provision.py makes it, its roles eu-user / eu-admin and
+#   the claim https://eu-dashboard/roles). Its client secret and a session secret come from Secret Manager (eu-auth0-client-secret,
 #   eu-session-secret: provision.py --store-prod-secrets <project> puts them there). People and roles: hosting/auth0/users.py.
 # Optional: PUBLIC_URL (the address the login returns to; default the service's run.app address), MIN_INSTANCES (default 0).
 # Versions: the image is built from the working folder, so the script refuses uncommitted changes in anything that goes into it
 #   (ALLOW_UNCOMMITTED=1 for an emergency fix). VERSION=v1.0 names the revision after it and prints the git tag command.
 set -euo pipefail
 PROJECT="${1:-research-tool-pro1}"
-SERVICE="${2:-eu-tpd-dashboard}"
+SERVICE="${2:-eu-dashboard}"
 REGION="${3:-asia-southeast1}"
 AUTH0_DOMAIN="${AUTH0_DOMAIN:?set AUTH0_DOMAIN to the shared Auth0 tenant, trustlogin.eu.auth0.com}"
-AUTH0_CLIENT_ID="${AUTH0_CLIENT_ID:?set AUTH0_CLIENT_ID (the "EU TPD dashboard" app, printed by hosting/auth0/provision.py)}"
+AUTH0_CLIENT_ID="${AUTH0_CLIENT_ID:?set AUTH0_CLIENT_ID (the "EU dashboard" app, printed by hosting/auth0/provision.py)}"
 MIN_INSTANCES="${MIN_INSTANCES:-0}"
 HOSTING="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HOSTING/.." && pwd)"
@@ -66,7 +66,7 @@ done
 
 PUBLIC_URL="${PUBLIC_URL:-https://$SERVICE-$NUMBER.$REGION.run.app}"   # the address on the Auth0 allow-list (KAI: the same form)
 # separated by @ (gcloud's ^@^ form), because the allowed roles are themselves a comma list
-ENV_VARS="AUTH0_DOMAIN=$AUTH0_DOMAIN@AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID@AUTH0_ROLES_CLAIM=https://eu-tpd/roles@AUTH0_ALLOWED_ROLES=eu-admin,eu-user"
+ENV_VARS="AUTH0_DOMAIN=$AUTH0_DOMAIN@AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID@AUTH0_ROLES_CLAIM=https://eu-dashboard/roles@AUTH0_ALLOWED_ROLES=eu-admin,eu-user"
 ENV_VARS="$ENV_VARS@AUTH_BASE_URL=$PUBLIC_URL@EU_COMMIT=$COMMIT@EU_VERSION=${VERSION:-untagged}"
 SECRETS="AUTH0_CLIENT_SECRET=eu-auth0-client-secret:latest,SESSION_SECRET=eu-session-secret:latest"
 
