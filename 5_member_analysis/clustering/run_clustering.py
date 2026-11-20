@@ -11,6 +11,8 @@ where it left off, and after adding a missing profile the same command reruns on
   --only k     run chunk k only        --from k     start at chunk k
   --cards-only redraw every member's card from the finished member files: no clustering, no AI (after a change to the card's
                layout); --members id1,id2 limits it to those members
+  --members id1,id2   (without --cards-only) the full run for those members only, in one chunk; the others are kept as they are
+               (scripts/add_data.py uses it). Ends with exit code 1 if a chunk failed.
 A refused ICA key or budget stops the whole run.
 """
 import argparse
@@ -87,13 +89,16 @@ def main():
     ap.add_argument("--only", type=int)
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--cards-only", action="store_true")
-    ap.add_argument("--members", help="with --cards-only: comma-separated member ids")
+    ap.add_argument("--members", help="comma-separated member ids: their cards only (--cards-only) or their full run")
     a = ap.parse_args()
     os.environ["RUN_LLM"] = "0" if a.no_llm else "1"
     if a.cards_only:
         cards_only(set(a.members.split(",")) if a.members else None)
         return
     cells = code_cells()
+    if a.members:   # the full run for these members only: the notebook's SELECT_MEMBERS, all of them in one chunk
+        os.environ["SELECT_MEMBERS"] = a.members
+        a.chunks, a.only = 1, 1
     chunks = [a.only] if a.only else range(a.start, a.chunks + 1)
     failed = []
     say(f"start: chunks {list(chunks)} of {a.chunks}, LLM {'off' if a.no_llm else 'on'}")
@@ -113,6 +118,8 @@ def main():
             say(f"STOPPED: ICA refused ({fatal}). Fix the key, then run the same command again.")
             sys.exit(2)
     say("end" + (f": failed chunks {failed} (run again: finished MEPs are skipped)" if failed else ": all chunks done"))
+    if failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

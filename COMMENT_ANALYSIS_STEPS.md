@@ -79,14 +79,23 @@ Then the dashboard: `2_dashboard/comment_cards.py` attaches the cards when the d
   clustering a 5-MEP chunk took 2 min with labels, summaries and cards, and a rerun skipped all 5 (`SKIP_DONE`). TikTok's
   normalised and member files are real (TikTok is uncapped in every option); the 5 test MEPs rerun automatically once their
   other platforms are built. EU data has no post text, so "what they post about" is inferred from the comments.
-- **To build: adding missing profiles or platforms later** (requested 18 Nov) without rerunning everything. What each step
-  needs, so the steps built from here on allow it:
-  - Step 1: every rule works within one MEP, so new files can be cleaned on their own and appended (as the Facebook
-    batches are). An extra account for an MEP who is already in the files: append, then `scripts/redo_repeats.py` for that
-    platform (minutes), so the repeats are counted across both accounts.
-  - Step 2: the tags are keyed by the comment text and resumable, so only new comments get tagged.
-  - Step 3: the cap is per MEP and the whole run takes minutes, so it can simply be rerun.
-  - Steps 4–6: per MEP; step 5 (embedding, clustering, labelling) needs an "only these MEPs" mode, so the rest are kept.
+- **Adding data later (built 20 Nov):** one command takes a newly arrived file (one MEP's account on Facebook, Instagram
+  or X) through every step for that MEP only, and rebuilds the dashboard; the other MEPs' results stay as they are:
+
+      ~/miniconda3/envs/profile_analysis/bin/python scripts/add_data.py <file> --check   (shows what it would do)
+      ~/miniconda3/envs/profile_analysis/bin/python scripts/add_data.py <file>           (does it, ~15-25 min)
+
+  It finds the platform from the columns and the MEP from the file (mep_id, name column, account link in the MEP list, or
+  the name in the file name; `--mep` names them), then: prepare (Facebook: comment rows only, the MEP's name filled in; a
+  file of the same account, or an empty placeholder, is moved to `1_social_media/_replaced/`) -> step 1 on all of the MEP's
+  files of that platform (`ONLY_FILES`, into a staging folder; then their rows in the cleaned files are swapped) -> step 3
+  for the platform (deterministic: other MEPs' rows come out the same) -> step 2 for that MEP (`TAG_PLATFORMS`,
+  `TAG_MEMBERS`) -> step 4 for that MEP (`ONLY_MEMBERS`) -> step 5 for that MEP (`run_clustering.py --members`) -> the
+  dashboard. Logs per step in `add_data_runs/`; after a failure, `--from-step <step>` carries on. Tested 20 Nov on an
+  existing MEP: step 1 gave the same rows as the full run, the row swap left a 748k-row file byte-identical, step 4 rewrote
+  the same files, step 5 skipped the finished MEP, step 2 queued only that MEP's comments. TikTok, LinkedIn and YouTube come
+  as one combined file per platform and are not handled yet.
+- **Order note:** step 2 needs step 3's output (its kept comments), so the real order is 1 -> 3 -> 2 -> 4 -> 5.
 - **Still Japan-specific:** step 2's prompt and step 5's labelling prompts describe Japanese members of parliament; the
   generic-reaction word lists in step 1 cover English and Japanese only.
 - **Keys:** step 2 reads `ICA_API_KEY` or `OPENAI_API_KEY` from the shell (or a `.env` here); step 5 asks for the ICA key once.

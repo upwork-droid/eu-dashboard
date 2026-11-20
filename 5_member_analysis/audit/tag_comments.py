@@ -18,6 +18,8 @@ second keep rising; if ICA refuses or errors, it halves; if more calls stop help
 tries again later. A key ICA refuses ("Unknown / Invalid icaKey", usually a pause after heavy use) waits KEY_PAUSE while the
 other keys go on, and is dropped after KEY_GIVE_UP of refusals; the run stops only if every key is dropped. Every call is
 logged in usefulness_tags/api_calls.jsonl, with the key file it used.
+Data added later (scripts/add_data.py): TAG_PLATFORMS=facebook and TAG_MEMBERS=<member_id>,... tag only those members' comments
+on those platforms (the sample is drawn as in a full run, then narrowed to them), so the other MEPs are left as they are.
 Writes usefulness_tags/<platform>.csv: key, kind, stance, useful, model, prompt_version (key = comment_tags.comment_key, the
 key scripts/normalize_comments.py looks up).
 """
@@ -56,6 +58,10 @@ MAX_TRANSIENT = 8          # refusals / timeouts / server errors per batch befor
 SMOKE = os.getenv("TAG_SMOKE")   # a short test: 400 TikTok comments into usefulness_tags_smoke/, decisions every 20 s
 if SMOKE:
     TAGS, WINDOW = HERE / "usefulness_tags_smoke", 20
+PLATFORMS = [p for p in os.getenv("TAG_PLATFORMS", "").split(",") if p] or list(TEXT)   # data added later: only these
+ONLY_MEMBERS = {m for m in os.getenv("TAG_MEMBERS", "").split(",") if m}                 # ... and only these MEPs
+if set(PLATFORMS) - set(TEXT):
+    sys.exit(f"TAG_PLATFORMS must be among {list(TEXT)}")
 LOG_CALLS = TAGS / "api_calls.jsonl"
 FAILED = TAGS / "failed.jsonl"
 STOP = TAGS / "STOP"
@@ -113,14 +119,18 @@ def read_comments(path, platform, member_only=False):
     return f[(f["is_top_level"] == "True") & (f["analysis_eligible"] == "True")]
 
 
+def only_members(f):
+    return f[f["member_id"].isin(ONLY_MEMBERS)] if ONLY_MEMBERS else f
+
+
 def light_counts():
     """Comments per platform in each phase (for the progress estimate)."""
     total = {}
-    for p in (["tiktok"] if SMOKE else TEXT):
+    for p in (["tiktok"] if SMOKE else PLATFORMS):
         cap = platform_cap(p)
-        per = read_comments(CLEANED / f"{p}_comments_cleaned.csv", p, member_only=True)["member_id"].value_counts()
+        per = only_members(read_comments(CLEANED / f"{p}_comments_cleaned.csv", p, member_only=True))["member_id"].value_counts()
         sample = int(per[per > cap].clip(upper=SAMPLE_PER_MEP).sum()) if cap else 0
-        kept = len(read_comments(NORMALIZED / f"{p}_comments_normalized.csv", p, member_only=True))
+        kept = len(only_members(read_comments(NORMALIZED / f"{p}_comments_normalized.csv", p, member_only=True)))
         total[p] = sample + kept
     return total, {}
 
@@ -139,6 +149,7 @@ def load(platform, phase, done):
         f = f[f["member_id"].isin(counts[counts > cap].index)]     # only MEPs the cap trims
     else:
         f = read_comments(NORMALIZED / f"{platform}_comments_normalized.csv", platform)
+    f = only_members(f)   # after the draw, so an added MEP's sample is the one a full run would take
     f = pd.DataFrame({"original": f[orig].to_numpy(), "english": f[en].to_numpy()})
     f["key"] = [comment_key(o, e) for o, e in zip(f["original"], f["english"])]
     f = f[~f["key"].isin(done)].drop_duplicates("key")
@@ -332,7 +343,7 @@ async def run():
     if not st.keys:
         PID.unlink(missing_ok=True)
         sys.exit("no ICA key answered: check them with check_ica_keys.py")
-    for p in TEXT:
+    for p in PLATFORMS:
         path = TAGS / f"{p}.csv"
         st.done[p] = set(pd.read_csv(path, dtype=str, usecols=["key"])["key"]) if path.exists() else set()
         open_writer(st, p)
@@ -346,7 +357,7 @@ async def run():
     ctl = asyncio.create_task(controller(st))
     try:
         for phase in ((1,) if SMOKE else (1, 2)):
-            for p in (["tiktok"] if SMOKE else TEXT):
+            for p in (["tiktok"] if SMOKE else PLATFORMS):
                 if st.stop:
                     break
                 st.paused = True
