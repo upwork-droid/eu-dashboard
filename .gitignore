@@ -1,0 +1,60 @@
+# The EU TPD dashboard's CODE only (an allow-list, as in KAI's repository). Never the data: 1_social_media and 5_member_analysis
+# hold ~60 GB of comments, the outputs are rebuilt by the scripts, and hosting/ holds the built site and credentials.
+/*
+!/.gitignore
+!/COMMENT_ANALYSIS_STEPS.md
+!/scripts/
+
+# dashboard build: the scripts, settings and templates (not the built output, photos or backups)
+!/2_dashboard/
+/2_dashboard/*
+!/2_dashboard/*.py
+!/2_dashboard/config.json
+!/2_dashboard/README.md
+!/2_dashboard/template/
+/2_dashboard/template/_backups/
+
+# hosting: the container, nginx, the login service and the Auth0 scripts (not the built site, data tables, Chroma export or secrets)
+!/hosting/
+/hosting/*
+!/hosting/Dockerfile
+!/hosting/.dockerignore
+!/hosting/.gcloudignore
+!/hosting/deploy_cloudrun.sh
+!/hosting/nginx/
+!/hosting/login/
+/hosting/login/.env
+!/hosting/auth0/
+/hosting/auth0/.auth0-provision.env
+
+# the comment pipeline's code (steps 1-6), never its data
+!/1_social_media/
+/1_social_media/*
+!/1_social_media/*.py
+!/3_tobacco_ties/
+/3_tobacco_ties/*
+!/3_tobacco_ties/scripts/
+!/5_member_analysis/
+/5_member_analysis/*
+!/5_member_analysis/preprocessing/
+/5_member_analysis/preprocessing/*
+!/5_member_analysis/preprocessing/*.py
+!/5_member_analysis/preprocessing/*.ipynb
+!/5_member_analysis/clustering/
+/5_member_analysis/clustering/*
+!/5_member_analysis/clustering/*.py
+!/5_member_analysis/clustering/*.ipynb
+!/5_member_analysis/audit/
+/5_member_analysis/audit/*
+!/5_member_analysis/audit/*.py
+
+# everywhere
+**/__pycache__/
+**/.DS_Store
+**/.env
+*.sqlite
+*.sqlite3
+*.parquet
+*.npz
+*.npy
+*.jsonl

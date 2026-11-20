@@ -1,0 +1,19 @@
+# What `gcloud run deploy --source hosting` uploads to Cloud Build. It reads this file, not .dockerignore, so this one has to name the
+# same files: without it, everything else in hosting/ is uploaded too, including auth0/.auth0-provision.env (credentials) and the
+# data tables and Chroma export the image doesn't use.
+*
+!.gcloudignore
+!.dockerignore
+!Dockerfile
+!nginx/
+!nginx/**
+!login/
+!login/requirements.txt
+!login/app/
+!login/app/*.py
+!site/
+!site/**
+site/.DS_Store
+site/**/.DS_Store
+login/**/__pycache__
+login/**/__pycache__/**

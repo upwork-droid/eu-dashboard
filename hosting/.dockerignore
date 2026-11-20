@@ -1,0 +1,10 @@
+# only the Dockerfile, the nginx config and login scripts, the login service and site/ go into the image
+*
+!Dockerfile
+!nginx/
+!login/requirements.txt
+!login/app/
+!site/
+login/app/__pycache__
+site/.DS_Store
+site/**/.DS_Store

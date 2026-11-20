@@ -1,0 +1,37 @@
+{
+  "_about": "Settings for build_map.py. Paths are relative to the project folder (EU_TPD_dashboard). Leave a value empty to use the default.",
+
+  "brand": "European Parliament · Social media",
+  "kicker": "European Parliament · 2024–2029",
+  "page_title": "EU TPD · MEP Social Map",
+  "output_file": "eu_tpd_dashboard.html",
+
+  "period_start": "2026-01-01",
+  "period_end": "",
+  "_period": "Posts from period_start on are counted. period_end empty = the latest post date in the files (or the build date when there are no posts yet).",
+
+  "windows": [
+    { "label": "First 3 months", "from": "", "to": "" },
+    { "label": "Last 3 months", "from": "", "to": "" }
+  ],
+  "_windows": "The two periods compared on the Top MEPs page and in the Data export. Empty dates = the first 91 days / the last 91 days of the period.",
+
+  "meps_sheet": "1_social_media/All_MEPs/EU_Parliament_all_MEPs_enriched.csv",
+  "posts": {
+    "fb": "1_social_media/all_fb_profiles_posts.csv",
+    "ig": "1_social_media/all_ig_profiles_posts.csv",
+    "yt": "1_social_media/all_profiles_yt_videos.csv",
+    "x": "1_social_media/all_X_profiles_posts.csv",
+    "li": "1_social_media/all_linkedin_profiles_posts.csv",
+    "tt": "1_social_media/all_tiktok_profiles_posts.csv"
+  },
+  "bios_sheet": "1_social_media/All_MEPs/mep_bios_web_research_2026-11-04.csv",
+  "bios_short_sheet": "1_social_media/All_MEPs/mep_bios_short_2026-11-04.csv",
+  "_bios_sheet": "Optional: researched bios (mep_id, summary, education, professional_career, political_career, sources, confidence) for MEPs with no CV on the EP site.",
+  "tobacco_folder": "3_tobacco_ties",
+  "comment_cards_folder": "5_member_analysis/clustering",
+  "download_ep_photos": true,
+
+  "key_ring_levels": ["EP Bureau", "Group leadership"],
+  "_key_ring_levels": "Which leadership levels get the dark ring on the map (levels: EP Bureau, Group leadership, Committee chair)."
+}
