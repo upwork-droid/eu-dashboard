@@ -1,11 +1,11 @@
 #!/bin/bash
 # Build the EU TPD dashboard container and deploy it to Cloud Run, behind its own Auth0 login (no chatbot yet).
 # Usage (from the EU_TPD_dashboard folder):
-#   AUTH0_DOMAIN=<tenant>.eu.auth0.com AUTH0_CLIENT_ID=<id of the "EU TPD dashboard" app> VERSION=v1.0 \
+#   AUTH0_DOMAIN=trustlogin.eu.auth0.com AUTH0_CLIENT_ID=<id of the "EU TPD dashboard" app> VERSION=v1.0 \
 #       bash hosting/deploy_cloudrun.sh [PROJECT_ID] [SERVICE_NAME] [REGION]
 #   defaults: research-tool-pro1, eu-tpd-dashboard, asia-southeast1 (Singapore, next to KAI)
 # Needs: gcloud installed and logged in. Docker is NOT needed locally: Cloud Build builds the image from hosting/Dockerfile.
-# Login: the "EU TPD dashboard" app of the EU Auth0 tenant (hosting/auth0/provision.py makes it, its roles eu-user / eu-admin and
+# Login: the "EU TPD dashboard" app in the Auth0 tenant shared with KAI (trustlogin.eu.auth0.com) (hosting/auth0/provision.py makes it, its roles eu-user / eu-admin and
 #   the claim https://eu-tpd/roles). Its client secret and a session secret come from Secret Manager (eu-auth0-client-secret,
 #   eu-session-secret: provision.py --store-prod-secrets <project> puts them there). People and roles: hosting/auth0/users.py.
 # Optional: PUBLIC_URL (the address the login returns to; default the service's run.app address), MIN_INSTANCES (default 0).
@@ -15,7 +15,7 @@ set -euo pipefail
 PROJECT="${1:-research-tool-pro1}"
 SERVICE="${2:-eu-tpd-dashboard}"
 REGION="${3:-asia-southeast1}"
-AUTH0_DOMAIN="${AUTH0_DOMAIN:?set AUTH0_DOMAIN to the EU Auth0 tenant, e.g. <tenant>.eu.auth0.com}"
+AUTH0_DOMAIN="${AUTH0_DOMAIN:?set AUTH0_DOMAIN to the shared Auth0 tenant, trustlogin.eu.auth0.com}"
 AUTH0_CLIENT_ID="${AUTH0_CLIENT_ID:?set AUTH0_CLIENT_ID (the "EU TPD dashboard" app, printed by hosting/auth0/provision.py)}"
 MIN_INSTANCES="${MIN_INSTANCES:-0}"
 HOSTING="$(cd "$(dirname "$0")" && pwd)"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One-time Auth0 setup for the EU dashboard, in its own tenant with its own login database (re-runnable: updates what exists).
+"""One-time Auth0 setup for the EU dashboard, in the tenant shared with KAI and ARIA, with its own login database (re-runnable: updates what exists).
 
   ~/miniconda3/envs/profile_analysis/bin/python hosting/auth0/provision.py                                  # dev app only (a local run of the login service)
   ~/miniconda3/envs/profile_analysis/bin/python hosting/auth0/provision.py --prod-url https://<cloud run service>.run.app \

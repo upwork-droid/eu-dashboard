@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Who can open the dashboard: add, remove and list people (Auth0: the dashboard's own login database in its tenant). Run provision.py once first.
+"""Who can open the dashboard: add, remove and list people (Auth0: the EU dashboard's own login database in the shared tenant). Run provision.py once first.
 
   ~/miniconda3/envs/profile_analysis/bin/python hosting/auth0/users.py list
   ~/miniconda3/envs/profile_analysis/bin/python hosting/auth0/users.py add someone@example.com --name "Some One"        # role eu-user
@@ -10,7 +10,7 @@
   ~/miniconda3/envs/profile_analysis/bin/python hosting/auth0/users.py remove someone@example.com                       # takes the dashboard roles away
   ~/miniconda3/envs/profile_analysis/bin/python hosting/auth0/users.py delete someone@example.com                       # deletes the dashboard account
 
-Accounts live in the dashboard's own login database (eu-users, made by provision.py) in its own tenant: separate from any other
+Accounts live in the dashboard's own login database (eu-users, made by provision.py) in the shared tenant: separate from KAI's and ARIA's
 app's accounts and passwords, even for the same email.
 add: a new person gets an account with a random password nobody sees, plus a one-time link (valid 7 days) to set their own
 password; send them that link. Someone who already has a dashboard account just gets the role (--reset-link makes a password link for

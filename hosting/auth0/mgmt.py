@@ -1,5 +1,5 @@
 """Shared helpers for the Auth0 scripts (provision.py, users.py): a thin Management API client and how to log in to it.
-Taken from KAI (hosting/auth0, itself from ARIA) for the EU dashboard's own Auth0 tenant.
+Taken from KAI (hosting/auth0, itself from ARIA) for the EU dashboard: its own apps, roles and login database in the tenant shared with KAI and ARIA (trustlogin).
 
 Management API access (pick ONE; never committed, never printed):
   A) a short-lived token: Auth0 dashboard -> Applications -> APIs -> Auth0 Management API -> API Explorer -> copy the token,
@@ -31,7 +31,7 @@ TIMEOUT = 30
 
 ROLES_CLAIM = "https://eu-tpd/roles"
 ROLE_USER, ROLE_ADMIN = "eu-user", "eu-admin"
-DB_CONNECTION = "eu-users"   # the dashboard's own login database in its tenant
+DB_CONNECTION = "eu-users"   # the EU dashboard's own login database in the shared tenant (KAI's is kai-users)
                               # (Username-Password-Authentication). provision.py creates it; override with AUTH0_DB_CONNECTION.
 
 
@@ -119,7 +119,7 @@ def connect() -> Auth0:
 
     domain = val("AUTH0_DOMAIN").removeprefix("https://").rstrip("/")
     if not domain and interactive:
-        domain = input("Auth0 domain (the EU dashboard's tenant, e.g. <tenant>.eu.auth0.com): ").strip()
+        domain = input("Auth0 domain (the tenant shared with KAI and ARIA: trustlogin.eu.auth0.com): ").strip()
     if not domain:
         die("set AUTH0_DOMAIN (or run in a terminal to be prompted)")
     token = os.getenv("AUTH0_MGMT_TOKEN", "").strip()
