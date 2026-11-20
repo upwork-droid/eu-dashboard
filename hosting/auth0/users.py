@@ -26,6 +26,7 @@ create:role_members delete:role_members create:user_tickets read:connections upd
 from __future__ import annotations
 
 import argparse
+import re
 import secrets
 import string
 import sys
@@ -52,6 +53,18 @@ def find_user(api: Auth0, email: str) -> dict | None:
     return None
 
 
+def free_username(api: Auth0, email: str) -> str:
+    """The login database asks for a username as well as the email (provision.py). Without --username: the part of the email before
+    the @ (letters, digits and _ only, 3-30 characters), with _2, _3 ... added when someone in this database already has it."""
+    base = (re.sub(r"[^a-z0-9_]+", "_", email.split("@")[0]).strip("_") or "user")[:26].ljust(3, "_")
+    for n in range(1, 100):
+        name = base if n == 1 else f"{base}_{n}"
+        found = api.get("/users", params={"q": f'username:"{name}"', "search_engine": "v3", "fields": "identities", "include_fields": "true"})
+        if not any(i.get("connection") == db_connection() for u in found for i in u.get("identities", [])):
+            return name
+    die(f"no free username for {email}: give one with --username")
+
+
 def password_link(api: Auth0, user_id: str, return_url: str) -> str:
     body = {"user_id": user_id, "ttl_sec": TICKET_DAYS * 86400, "mark_email_as_verified": True}
     if return_url:
@@ -63,7 +76,7 @@ def cmd_add(api: Auth0, a) -> None:
     email = a.email.strip().lower()
     ids = role_ids(api)
     want, other = (ROLE_ADMIN, ROLE_USER) if a.admin else (ROLE_USER, ROLE_ADMIN)
-    user, link, shown = find_user(api, email), "", ""
+    user, link, shown, username = find_user(api, email), "", "", ""
     if user:
         print(f"  {email} already has an account ({user['user_id']}): adding the role only")
         if a.show_password:
@@ -78,11 +91,12 @@ def cmd_add(api: Auth0, a) -> None:
     else:
         allow_admin_app(api, db_connection())   # Auth0: the admin app must be allowed on the database to create users in it
         password = random_password()
+        username = a.username.strip() or free_username(api, email)
         user = api.post("/users", {"connection": db_connection(), "email": email, "password": password,
                                    "email_verified": bool(a.show_password), "verify_email": False,
                                    **({"name": a.name.strip()} if a.name.strip() else {}),
-                                   **({"username": a.username.strip()} if a.username.strip() else {})})
-        print(f"  created account {email}" + (f", username {a.username.strip()}" if a.username.strip() else "") + f" ({user['user_id']})")
+                                   "username": username})
+        print(f"  created account {email}, username {username} ({user['user_id']})")
         if a.show_password:
             shown = password
         else:
@@ -90,11 +104,11 @@ def cmd_add(api: Auth0, a) -> None:
     api.post(f"/users/{user['user_id']}/roles", {"roles": [ids[want]]})
     api.delete(f"/users/{user['user_id']}/roles", {"roles": [ids[other]]})
     print(f"  role: {want}")
+    if username:
+        print(f"\n  Log in as: {username}  (or {email})")
     if link:
         print(f"\n  Send {email} this link to set their password (valid {TICKET_DAYS} days, works once):\n  {link}")
     if shown:
-        if a.username.strip():
-            print(f"\n  Log in as: {a.username.strip()}  (or {email})")
         print(f"\n  Password for {email} (shown once, not saved anywhere; send it by a private channel and ask them to change it")
         print(f"  with 'Forgot password' on the login page):\n  {shown}")
 
@@ -137,7 +151,7 @@ def main() -> int:
     p = sub.add_parser("add", help="give someone access (creates the account if needed)")
     p.add_argument("email")
     p.add_argument("--name", default="")
-    p.add_argument("--username", default="", help="a login name as well as the email, e.g. eu_user_1 (new accounts only)")
+    p.add_argument("--username", default="", help="a login name as well as the email, e.g. eu_user_1 (new accounts only; default: made from the email)")
     p.add_argument("--admin", action="store_true", help="role eu-admin instead of eu-user")
     p.add_argument("--reset-link", action="store_true", help="also make a set-password link for an existing account")
     p.add_argument("--return-url", default="", help="where the set-password page sends them afterwards (the dashboard address)")
