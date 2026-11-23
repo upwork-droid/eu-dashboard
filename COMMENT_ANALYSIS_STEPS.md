@@ -90,8 +90,10 @@ Then the dashboard: `2_dashboard/comment_cards.py` attaches the cards when the d
   file of the same account, or an empty placeholder, is moved to `1_social_media/_replaced/`) -> step 1 on all of the MEP's
   files of that platform (`ONLY_FILES`, into a staging folder; then their rows in the cleaned files are swapped) -> step 3
   for the platform (deterministic: other MEPs' rows come out the same) -> step 2 for that MEP (`TAG_PLATFORMS`,
-  `TAG_MEMBERS`) -> step 4 for that MEP (`ONLY_MEMBERS`) -> step 5 for that MEP (`run_clustering.py --members`) -> the
-  dashboard. Logs per step in `add_data_runs/`; after a failure, `--from-step <step>` carries on. Tested 20 Nov on an
+  `TAG_MEMBERS`) -> step 4 for that MEP (`ONLY_MEMBERS`) -> step 5 for that MEP (`run_clustering.py --members`) -> posts
+  (the account's posts into the dashboard's post file and the account into the member list, as `<platform>_url_2` when the
+  first is taken; kept in `1_social_media/added/` by `1_social_media/added_data.py`, which `make_post_files.py` and
+  `make_comment_post_files.py` re-apply, so a rebuild of the post files keeps them; every post counts) -> the dashboard. Logs per step in `add_data_runs/`; after a failure, `--from-step <step>` carries on. Tested 20 Nov on an
   existing MEP: step 1 gave the same rows as the full run, the row swap left a 748k-row file byte-identical, step 4 rewrote
   the same files, step 5 skipped the finished MEP, step 2 queued only that MEP's comments. TikTok, LinkedIn and YouTube come
   as one combined file per platform and are not handled yet.

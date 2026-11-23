@@ -68,3 +68,8 @@ with open(os.path.join(HERE, 'ig_post_likes_latest.csv'), 'w', encoding='utf-8',
     w = csv.writer(f); w.writerow(['post_id', 'likes', 'comments', 'as_of'])
     for pid, (l, c, t) in sorted(latest.items()): w.writerow([pid, l, c, t[:10]])
 print(f'ig_post_likes_latest.csv: {len(latest):,} Instagram posts with a re-collected like count')
+
+# Accounts added later (scripts/add_data.py): their posts replace any earlier rows of the same account (1_social_media/added_data.py)
+from added_data import apply_posts
+out_n, in_n = apply_posts('x')
+if in_n: print(f'x: {in_n:,} posts of accounts added later (in place of {out_n:,} earlier rows)')

@@ -19,6 +19,9 @@ Steps (each one's output is in add_data_runs/<time>_<member_id>_<platform>/<step
   tag        step 2 for this MEP's comments only (gpt-6-luna on ICA, free)
   build      step 4 for this MEP: their member file, and the member index
   cluster    step 5 for this MEP: themes, labels, summary and card (local embeddings + claude-opus-5-5 on ICA, free)
+  posts      the account's posts into the dashboard's post file (posts, reactions, weekly activity; every post counts), and the
+             account into the member list when it isn't there (as <platform>_url_2 if the first is taken). Kept in
+             1_social_media/added/ (1_social_media/added_data.py), so a rebuild of the post files keeps them
   dashboard  the dashboard rebuilt into hosting/site/; then it prints the deploy command
 TikTok, LinkedIn and YouTube arrive as one combined file per platform: not handled here yet.
 """
@@ -38,6 +41,8 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "1_social_media"))
+import added_data  # noqa: E402  (accounts and posts added later)
 PY = sys.executable
 SOCIAL = ROOT / "1_social_media"
 CLEANED = SOCIAL / "cleaned_comments"
@@ -51,7 +56,7 @@ SITE = ROOT / "hosting" / "site"
 RUNS = ROOT / "add_data_runs"
 READ = dict(dtype=str, keep_default_na=False, encoding="utf-8-sig")
 CHUNK = 300_000
-STEPS = ["prepare", "clean", "cap", "tag", "build", "cluster", "dashboard"]
+STEPS = ["prepare", "clean", "cap", "tag", "build", "cluster", "posts", "dashboard"]
 
 # The columns step 1 reads from each platform's input files (Preprocess_All_Platforms.ipynb, the loaders), and where they go.
 PLATFORMS = {
@@ -67,6 +72,8 @@ PLATFORMS = {
                       "comment_created_at_utc", "text", "comment_author_id", "comment_author_username", "is_author_reply",
                       "reactions_total", "replies_total", "collected_at_utc", "translated_comment"]},
 }
+# The column step 1 matches each comment to its MEP by (filled in by prepare, so a file without it can still be added)
+MEMBER_KEY = {"facebook": "Full name (English)", "instagram": "mep_id", "x": "mep_id"}
 DEPLOY = ('AUTH0_DOMAIN=trustlogin.eu.auth0.com AUTH0_CLIENT_ID=oVFvahKoHSrQuEfH1d4jMuUtiYmuoS1Q VERSION={version} '
           'caffeinate -i bash hosting/deploy_cloudrun.sh')
 
@@ -111,14 +118,14 @@ def platform_of(columns, path):
     cols = set(columns)
     if {"Full name (English)", "fixed_post_id", "group_source_url"} <= cols:
         platform = "facebook"
-    elif {"post_username", "timestamp", "likes", "mep_id"} <= cols:
+    elif {"post_username", "timestamp", "likes"} <= cols:
         platform = "instagram"
-    elif {"comment_author_username", "reactions_total", "mep_id"} <= cols:
+    elif {"comment_author_username", "reactions_total"} <= cols:
         platform = "x"
     else:
         stop(f"{path.name}: can't tell the platform from its columns (Facebook, Instagram and X are handled; TikTok, LinkedIn "
              f"and YouTube come as one combined file and aren't yet). Columns: {sorted(cols)[:25]}")
-    missing = [c for c in PLATFORMS[platform]["columns"] if c not in cols]
+    missing = [c for c in PLATFORMS[platform]["columns"] if c not in cols and c != MEMBER_KEY[platform]]
     if missing:
         stop(f"{path.name} looks like {platform} but lacks columns step 1 needs: {missing}")
     return platform
@@ -133,27 +140,27 @@ def mep_table():
 
 
 def find_mep(meps, platform, frame, path, asked):
-    """The MEP, from (in order): --mep, the file's mep_id (Instagram, X) or name column (Facebook), the account link in the MEP
-    list, then the words of the file name / account link against the MEP names. Anything unclear stops."""
+    """The MEP, from (in order): --mep, the file's own MEP column (mep_id on Instagram and X, the name on Facebook) when it is
+    filled, the account link in the MEP list, then the words of the file name / account link against the MEP names. Anything
+    unclear stops."""
     found = {}
     if asked:
         hit = meps[(meps["mep_id"] == asked.strip()) | (meps["full_name"].map(name_key) == name_key(asked))]
         if len(hit) != 1:
             stop(f"--mep {asked!r} matches {len(hit)} MEPs in {MEP_LIST.name}")
         found["--mep"] = hit.iloc[0]["mep_id"]
-    if platform in ("instagram", "x"):
-        values = sorted(set(frame["mep_id"]) - {""})
-        if len(values) != 1:
-            stop(f"{path.name}: the mep_id column holds {values or 'nothing'}; one file must be one MEP's account")
+    key = MEMBER_KEY[platform]
+    values = sorted(set(frame[key]) - {""}) if key in frame.columns else []
+    if len(values) > 1:
+        stop(f"{path.name}: the {key} column holds several MEPs {values[:5]}; one file must be one MEP's account")
+    if values and platform == "facebook":
+        hit = meps[meps["full_name"].map(name_key) == name_key(values[0])]
+        if len(hit) == 1:
+            found["the file's name column"] = hit.iloc[0]["mep_id"]
+    elif values:
+        if values[0] not in set(meps["mep_id"]):
+            stop(f"{path.name}: mep_id {values[0]} is not in {MEP_LIST.name}")
         found["the file's mep_id"] = values[0]
-    else:
-        names = sorted(set(frame["Full name (English)"]) - {""})
-        if len(names) > 1:
-            stop(f"{path.name}: the name column holds several names {names[:5]}; one file must be one MEP's account")
-        if names:
-            hit = meps[meps["full_name"].map(name_key) == name_key(names[0])]
-            if len(hit) == 1:
-                found["the file's name column"] = hit.iloc[0]["mep_id"]
     link_column = {"facebook": "group_source_url", "instagram": "post_username", "x": "source_url"}[platform]
     links = sorted(set(frame[link_column]) - {""})
     account = links[0] if len(links) == 1 else ""
@@ -182,22 +189,28 @@ def find_mep(meps, platform, frame, path, asked):
 # ---------------------------------------------------------------------------------------------------------------------------
 # prepare: the file as step 1 reads it, in its platform's folder
 def prepared(platform, frame, mep, keep_unverified):
-    """The rows step 1 should read, and what was left out (for the plan)."""
+    """The rows step 1 should read, what was left out (for the plan), and whether the file had to change. The same on every
+    platform: only comment rows (a record_type column, as the collector's exports have), no rows marked
+    unverified_no_post_evidence, and the MEP filled in where step 1 looks for them (MEMBER_KEY)."""
     notes = []
-    if platform == "facebook":
-        if "record_type" in frame.columns:
-            other = frame["record_type"] != "comment"
-            if other.any():
-                notes.append(f"{int(other.sum()):,} rows that aren't comments left out ({frame.loc[other, 'record_type'].value_counts().to_dict()})")
-            frame = frame[~other]
-        if "Validated" in frame.columns and not keep_unverified:
-            unverified = frame["Validated"] == "unverified_no_post_evidence"
-            if unverified.any():
-                notes.append(f"{int(unverified.sum()):,} comments marked unverified_no_post_evidence left out (--keep-unverified keeps them)")
-            frame = frame[~unverified]
+    if "record_type" in frame.columns:
+        other = frame["record_type"] != "comment"
+        if other.any():
+            notes.append(f"{int(other.sum()):,} rows that aren't comments left out ({frame.loc[other, 'record_type'].value_counts().to_dict()})")
+        frame = frame[~other]
+    if "Validated" in frame.columns and not keep_unverified:
+        unverified = frame["Validated"] == "unverified_no_post_evidence"
+        if unverified.any():
+            notes.append(f"{int(unverified.sum()):,} comments marked unverified_no_post_evidence left out (--keep-unverified keeps them)")
+        frame = frame[~unverified]
+    key, value = MEMBER_KEY[platform], (mep["full_name"] if platform == "facebook" else mep["mep_id"])
+    filled = key not in frame.columns or (frame[key] != value).any()
+    if filled:
+        if platform != "facebook":   # Facebook's name is always written as the MEP list has it, so it isn't worth a note
+            notes.append(f"{key} filled in as {value} (step 1 matches comments to MEPs by it)")
         frame = frame.copy()
-        frame["Full name (English)"] = mep["full_name"]   # step 1 matches Facebook comments to MEPs by this name
-    return frame, notes
+        frame[key] = value
+    return frame, notes, bool(notes) or filled
 
 
 def member_files(platform, mep):
@@ -314,7 +327,7 @@ def main():
     platform = platform_of(frame.columns, source)
     mep, how, account = find_mep(mep_table(), platform, frame, source, a.mep)
     member_id = mep["member_id"]
-    rows, notes = prepared(platform, frame, mep, a.keep_unverified)
+    rows, notes, changed = prepared(platform, frame, mep, a.keep_unverified)
     existing = member_files(platform, mep)
     dest, replaces = destination(platform, mep, account, source, existing)
     to_clean = sorted({*existing, dest}, key=str)
@@ -323,7 +336,7 @@ def main():
     say(f"Platform  {platform}")
     say(f"MEP       {mep['full_name']}  (mep_id {mep['mep_id']}, {member_id}; found by {how})")
     say(f"Account   {account or '?'}" + ("" if not listed or any(handle(u) == handle(account) for u in listed)
-                                         else f"   (the MEP list has {', '.join(listed)}: a different account)"))
+                                         else f"   (the member list has {', '.join(listed)}: this one is added as the second)"))
     say(f"Comments  {len(rows):,} go to step 1" + "".join(f"\n          {n}" for n in notes))
     say(f"Saved as  {dest.relative_to(ROOT)}" + ("  (there from the earlier run)" if a.from_step != "prepare" else
                                                   "  (replaces the file of the same account, or an empty one; the old one goes to 1_social_media/_replaced/)"
@@ -356,9 +369,9 @@ def main():
             moved.mkdir(parents=True, exist_ok=True)
             shutil.move(str(dest), moved / dest.name)
             say(f"prepare   old file moved to {(moved / dest.name).relative_to(ROOT)}")
-        if platform == "facebook":
+        if changed:
             rows.to_csv(dest, index=False, encoding="utf-8-sig")
-        else:   # Instagram and X files are used as they come
+        else:   # nothing to change: the file as it came
             shutil.copy2(source, dest)
         say(f"prepare   saved {len(rows):,} rows to {dest.relative_to(ROOT)}")
 
@@ -409,6 +422,18 @@ def main():
             themes = pd.read_csv(CLUSTERING / "clusters.csv", usecols=["member_id", "platform"], **READ)
             mine = themes[themes["member_id"] == member_id]["platform"].value_counts().to_dict()
             say(f"cluster   step 5: themes per platform {mine}; card {CLUSTERING.relative_to(ROOT)}/cards/{member_id}_card.pdf ({minutes:.1f} min)")
+
+    if "posts" in todo:
+        posts = added_data.posts_from_comments(platform, source, mep, a.keep_unverified)
+        url = posts[0]["source_url"] if posts else (account if platform != "instagram" else f"https://www.instagram.com/{account}/")
+        added_data.save_added(mep["mep_id"], platform, url, posts, source.name)
+        changes = added_data.apply_accounts()
+        out_n, in_n = added_data.apply_posts(platform)
+        dates = sorted(p["post_created_at_utc"][:10] for p in posts if p["post_created_at_utc"])
+        say(f"posts     {in_n:,} posts of {url} ({dates[0]} to {dates[-1]}) into {added_data.POST_FILES[platform].name}"
+            + (f", in place of {out_n:,} earlier rows" if out_n else "") if dates else f"posts     no posts found in {source.name}")
+        for line in changes:
+            say(f"          member list: {line}")
 
     if "dashboard" in todo:
         minutes = run("dashboard", run_dir, ["python3", "build_map.py"], cwd=ROOT / "2_dashboard")

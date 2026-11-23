@@ -56,3 +56,9 @@ if os.path.exists(LK):
     with open(out, 'w', encoding='utf-8', newline='') as f:
         w = csv.DictWriter(f, cols); w.writeheader(); w.writerows(rows)
     print(f'all_ig_profiles_posts.csv: {n:,} posts updated with a newer (higher) like count')
+
+# Accounts added later (scripts/add_data.py): their posts replace the export's rows of the same account (1_social_media/added_data.py)
+from added_data import apply_posts
+for platform in ('facebook', 'instagram'):
+    out_n, in_n = apply_posts(platform)
+    if in_n: print(f'{platform}: {in_n:,} posts of accounts added later (in place of {out_n:,} export rows)')
