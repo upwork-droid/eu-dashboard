@@ -398,13 +398,17 @@ def main():
         card_json = CLUSTERING / "members" / f"{member_id}.json"
         before = card_json.stat().st_mtime if card_json.exists() else 0
         minutes = run("cluster", run_dir, [PY, CLUSTERING / "run_clustering.py", "--members", member_id])
-        if not card_json.exists() or card_json.stat().st_mtime <= before:
-            log = (run_dir / "cluster.log").read_text(encoding="utf-8", errors="replace")
+        log = (run_dir / "cluster.log").read_text(encoding="utf-8", errors="replace")
+        unchanged = "finished already (SKIP_DONE)" in log   # the same file added again: step 5 rightly keeps the earlier results
+        if not unchanged and (not card_json.exists() or card_json.stat().st_mtime <= before):
             why = "fewer than 30 usable comments" if "fewer than" in log and member_id in log else "see the log"
             stop(f"step 5 didn't produce new results for {member_id} ({why}): {run_dir / 'cluster.log'}")
-        themes = pd.read_csv(CLUSTERING / "clusters.csv", usecols=["member_id", "platform"], **READ)
-        mine = themes[themes["member_id"] == member_id]["platform"].value_counts().to_dict()
-        say(f"cluster   step 5: themes per platform {mine}; card {CLUSTERING.relative_to(ROOT)}/cards/{member_id}_card.pdf ({minutes:.1f} min)")
+        if unchanged:
+            say(f"cluster   step 5: this MEP's comments are the same as last time, so their themes and card are kept ({minutes:.1f} min)")
+        else:
+            themes = pd.read_csv(CLUSTERING / "clusters.csv", usecols=["member_id", "platform"], **READ)
+            mine = themes[themes["member_id"] == member_id]["platform"].value_counts().to_dict()
+            say(f"cluster   step 5: themes per platform {mine}; card {CLUSTERING.relative_to(ROOT)}/cards/{member_id}_card.pdf ({minutes:.1f} min)")
 
     if "dashboard" in todo:
         minutes = run("dashboard", run_dir, ["python3", "build_map.py"], cwd=ROOT / "2_dashboard")
