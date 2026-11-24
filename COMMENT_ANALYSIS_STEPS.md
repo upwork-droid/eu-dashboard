@@ -113,6 +113,18 @@ Then the dashboard: `2_dashboard/comment_cards.py` attaches the cards when the d
   in the notebook's settings goes back to redoing every platform. `CLUSTER_TEST_DIR=<folder>` runs it on a copy.
   Tested on a copy (Sebastião Bugalho): X changed → Facebook and Instagram byte-identical, X relabelled; then Instagram
   changed → Facebook and X kept.
+- **Themes for deltas and added data (24 Nov, `THEME_UPDATE = "assign"`, the default):** on a changed platform, comments
+  seen before keep their theme; a new comment joins its nearest existing theme when its similarity to the theme's centre
+  is at least `ASSIGN_SIMILARITY = 0.35` (calibrated on 60 MEPs, 143k held-out comments: 90% of comments that belong to a
+  theme are that close). The existing themes keep their labels and examples; counts and shares are updated. New comments
+  that fit no theme are clustered among themselves: a group of `MIN_NEW_THEME = 30` or more becomes a new theme, numbered
+  after the existing ones (e.g. `x-8`) and the only thing sent to the labelling AI; smaller groups wait unthemed and are
+  tried again with the next data. If more than `RECLUSTER_SHARE = 0.5` of the platform's comments are new, that platform
+  is clustered from scratch instead. `THEME_UPDATE=recluster` (environment or settings) always clusters a changed platform
+  from scratch. Each platform's `update` in `members/<id>.json` records what happened (new, to existing themes, new
+  themes, waiting, themes gone). Tested on copies (Tomislav Sokol, AI stubbed): +300 X comments -> 227 to existing themes,
+  1 new theme, 20 waiting, no old comment moved, Facebook/Instagram identical; a second delta retried the 20 and numbered
+  the next theme `x-9`; a delta that was 50.1% new re-clustered X and kept the other platforms' labels.
 - **Order note:** step 2 needs step 3's output (its kept comments), so the real order is 1 -> 3 -> 2 -> 4 -> 5.
 - **Still Japan-specific:** step 2's prompt and step 5's labelling prompts describe Japanese members of parliament; the
   generic-reaction word lists in step 1 cover English and Japanese only.
