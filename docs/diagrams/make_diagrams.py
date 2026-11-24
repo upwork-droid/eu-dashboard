@@ -18,7 +18,7 @@ PARTS = [  # the four parts: (title, colour, what it is)
      "a service (Cloud Run job): an admin uploads a file, checks the plan, presses Run; the add path runs in the cloud "
      "with that admin's ICA key, loads the database, and a new dashboard version waits for Go live"),
     ("PART 3 · BACKEND (maia-api)", ORANGE,
-     "KAI's pipeline (router → scope → retriever → gate → answer → source check) moved onto Postgres · Cloud Run, internal "
+     "a copy of KAI's code (router → scope → retriever → gate → answer → source check), edited for the EU, on Postgres · Cloud Run, internal "
      "only, 0 instances when idle"),
     ("PART 4 · FRONTEND (the EU dashboard)", VIOLET,
      "already live: nginx + Auth0 login + the chat panel · admin pages: Add data, Runs, Keys · the repository you have "
@@ -99,6 +99,13 @@ def data_structure():
         ("name · EP group · national party · member state · committees · leadership post / level · age · gender · "
          "bio summary · tobacco_category · photo", B, False),
         ("never loaded: email · phone · assistants (in the MEP list)", RED, False)])
+    add(0, "member_states (new)", "27 + EU", [
+        ("key: member_state", K, False),
+        ("as KAI has for Japan: parliament · government · elections · languages · national parties (local names, EP group) "
+         "· tobacco bodies · tobacco regions (factories, growing) · product words · searched for tobacco ties (12 of 27)", B, False),
+        ("+ its tobacco laws (smoke-free, excise vs the EU minimum, flavours, e-cigarettes, pouches, advertising), dated, sourced", B, False),
+        ("+ an EU row: how EU law and national law relate (the directive written into national law, room to go further)", B, False),
+        ("its notes go into answers about that country's MEPs", O, False)], VIOLET, True, VIOLET)
     add(0, "member_accounts", "per account", [
         ("key: mep_id · platform", K, False),
         ("url · first or second account (url_2) · added later (1_social_media/added/)", B, False)])
@@ -125,7 +132,8 @@ def data_structure():
         ("file · date · position (for · against · abstain · absent), 512 MEPs", B, False)], VIOLET, True, VIOLET)
     add(1, "screened", "374", [
         ("key: mep_id", K, False),
-        ("who was searched for tobacco ties (12 countries · 7 committees): \"no evidence\" vs \"not searched\"", B, False)])
+        ("the 374 MEPs searched for tobacco ties (12 countries · 7 committees)", B, False),
+        ("no evidence for one of them = searched, none found; for the other 345 = not searched (MAIA says so)", O, False)])
     add(1, "earlier_term", "115", [
         ("key: mep_id", K, False),
         ("records from the previous term (context, already counted)", B, False)])
@@ -197,7 +205,7 @@ def how_it_works():
     d.rect(370, 50, 1330, 400, BLUE)
     d.centred_box(520, 80, 250, 95, "Member cards", "member_cards.jsonl (dashboard build)")
     d.centred_box(520, 200, 250, 95, "Platform cards + posts (new)", "a card per MEP per platform + their single posts (LinkedIn: 24,542)")
-    d.centred_box(520, 320, 250, 110, "Facts (no embeddings)", "MEPs · accounts · stats · posts · weekly · evidence · votes · themes · summaries")
+    d.centred_box(520, 320, 250, 110, "Facts (no embeddings)", "MEPs · member states · accounts · stats · posts · weekly · evidence · votes · themes · summaries")
     d.centred_box(860, 80, 290, 215, "Text points", "1 record each: profile · overview · top themes · posts about · loved / criticised · evidence · plenary · platform cards: posts about · who engages · tobacco · top posts · each platform post")
     d.centred_box(1180, 120, 240, 130, "Embed", "text-embedding-3-large · Batch API · cached by text hash")
     d.centred_box(1520, 80, 300, 350, "Load (maia-ingest)", "cards + facts · full: files → Cloud Storage → COPY into Cloud SQL, swapped in at once · one MEP: one transaction · checks: row counts, IDs, no personal columns")
@@ -284,6 +292,7 @@ def how_it_works():
         ("what MEPs post about → their platform card + single posts (LinkedIn now) + plenary on tobacco · votes → the votes table (new)", VIOLET, False),
         ("comments: the tags filter and order them (critical, specific first), never counted", GREY, False),
         ("edge cases → hand-checked notes for the MEPs or words in scope (new)", VIOLET, False),
+        ("member states → the country context of the MEPs in scope (new)", VIOLET, False),
         ("other → closest points, ≤ 2 per theme", GREY, False)], ORANGE, title_size=17))
     hs.append(g.box(1285, by, 395, "③ Answer (gpt-6.1-sol) + checks", "", [
         ("in English · only from the material · limits in the first sentence · plain words", GREY, False),

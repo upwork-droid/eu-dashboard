@@ -9,7 +9,7 @@ SQL, Google's managed Postgres, in Singapore: backups and patches looked after b
 ICA key and loads the database), a **backend** (KAI's router → scope → retriever → answer → verify pipeline, moved from
 SQLite + Chroma onto Postgres and given an EU adapter) and the **frontend**, the EU dashboard that is already live (its
 chat panel already speaks KAI's API). Sized for **at most 7 users**: everything that can scale to zero does. About
-**$150–165 a month** (the database always on) plus **~2–3 cents a question**, about **6–7 weeks** of work. Answers in
+**$150–165 a month** (the database always on) plus **~2–3 cents a question**, about **5.5–6.5 weeks** of work. Answers in
 English.
 
 **Diagrams** (as KAI's): [what is in the database](diagrams/eu_chatbot_data_structure.png) and [how it works](diagrams/eu_chatbot_how_it_works.png); the `.excalidraw` files next to them open in Excalidraw for editing, and `diagrams/make_diagrams.py` redraws both.
@@ -34,7 +34,9 @@ Sources for this plan: KAI (`IG_FB_YT_politican_analysis_v2/6_chatbot`, incl. `d
 | Searching by words | **Postgres full-text search** (an English `tsvector` on the translated text, GIN index): milliseconds | KAI's `LIKE` scan (too slow at this size). |
 | Embedding model | **OpenAI `text-embedding-3-large` at 1024 dimensions, as KAI** (decided 23 Nov; its distance thresholds are tuned for it) | **Reuse the clustering's vectors** (`all-mpnet-base-v2`, 768-d, made for 11.42M comments, free): a weaker model, and every KAI threshold would have to be tuned again. Re-embedding costs about **$20 (Batch API)** once, on the OpenAI account ([decision 3](#9-decisions-for-you)). |
 | The comment tags (kind, stance) | **Filters and ordering only** (e.g. "critical comments about X", specific comments first as quotes); never reported as a number | **Counting them:** the dashboard's mood (supportive / mixed / neutral / critical) comes from the themes' stances, so a mood counted from the tags would differ from the dashboard, which counts as a chatbot bug. |
-| Backend logic | **KAI's pipeline**, the same modules (router, scope, gate, strategies, answer, verify) | **ARIA's LangGraph graph:** a plain top-8 vector search plus text-to-SQL, with no scope rules or gate. |
+| Backend logic | **A copy of KAI's code** (router, scope, gate, strategies, answer, verify), edited for the EU (decided 24 Nov: separate products) | **A shared core for both:** a week more, and only worth it if KAI and MAIA were to share fixes. |
+| Countries | **Member states as context:** a `member_states` table (27) whose notes go into answers about that country's MEPs | **A country adapter per member state** (KAI's multi-country idea): the Parliament is one institution; its member states matter as context for the MEPs, not as separate set-ups. |
+| Backend logic, retrieval | **KAI's design**, the same modules | **ARIA's LangGraph graph:** a plain top-8 vector search plus text-to-SQL, with no scope rules or gate. |
 | Frontend | **The EU dashboard's own chat panel** (already calls `/api/chat/stream`), behind its login, plus admin pages for ingestion | **ARIA's Django frontend:** a second login and a second UI, chat history in each server process's memory. |
 | How the backend is protected | **Not reachable from the internet** (Cloud Run ingress "internal") **and** it checks the login cookie itself | **ARIA:** the backend has no login check and its API docs page is public. |
 | How the schema changes | **Numbered migrations, recorded in `schema_migrations`** | **ARIA:** its runner replays every migration file on every run. |
@@ -84,6 +86,7 @@ later, at the price of MAIA being off then.
 
 | Table | Rows (now) | From | Holds |
 | --- | --- | --- | --- |
+| `member_states` (new) | 27 + one EU row | the MEP list; `3_tobacco_ties/screen_meps.csv` (national context, 10 of the 12 searched countries); the rest researched once and checked by hand (see below) | **country context, the same as KAI has for Japan:** the national parliament and government, last and next national election; languages; national parties (local names, aliases, EP group, local leadership titles); the tobacco bodies in the country (manufacturers, growers' associations, tobacco-control groups, any parliamentary tobacco group); tobacco regions (factories, growing: e.g. "Tobacco growing in northern Greece; Papastratos (PMI)"); product words in the national language (heated tobacco, e-cigarettes, nicotine pouches, snus); whether and where its MEPs were searched for tobacco ties (12 of 27 countries). **Plus its tobacco laws** (smoke-free rules, excise compared with the EU minimum, flavours, e-cigarettes and heated tobacco, nicotine pouches, advertising, packaging, sales age), each dated and sourced. **The EU row** says how EU law and national law relate (below). Added to answers about that country's MEPs |
 | `members` | 719 | `hosting/data/meps.csv`, MEP list | name, EP group, national party, member state, committees, leadership, bio summary, tobacco category. **Not**: emails, phone numbers, assistants (the MEP list has them; never loaded) |
 | `member_accounts` | ~2,000 | MEP list + `1_social_media/added/accounts.csv` | one row per account and platform, incl. second accounts |
 | `platform_stats` | 719 × platforms | `meps.csv` | followers, posts, reactions per platform and period |
@@ -101,6 +104,16 @@ later, at the price of MAIA being off then.
 | `comment_repeats` | – | the preprocessing's not-usable rows | the copies set aside as repeats, so "+n similar" can expand |
 | `linkedin_audience` | 330 MEPs | `linkedin_audience_summary.json` | industries, seniority, organisations and the **named engagers** (shown, as on the dashboard: decided 23 Nov) |
 | `ingest_runs`, `schema_migrations` | – | ingestion, migrations | one record per run (§4) and which migrations ran |
+
+**Country context: EU law and national law.** The EU row holds, in plain words and with sources, how the two levels
+relate, so MAIA can answer "does the EU rule or the national one apply?": EU law takes precedence over national law where
+the EU has acted; the Tobacco Products Directive is a directive, so each country writes it into its own law (on time or
+late) and may go further in some areas (e.g. plain packaging); excise has EU minimum rates and countries set their own
+above them; some products are outside the directive (e.g. nicotine pouches), so national rules differ; Sweden keeps snus,
+which the rest of the EU bans. Each country row says how its law sits against these (written in, stricter, late). These
+facts are not in the project yet: **a research step** (European Commission pages on the directive's transposition,
+national laws, the Tobacco Control Scale for Europe, WHO) fills them once, checked by hand and dated like the edge cases,
+and updated when a law changes ([decision 11](#9-decisions-for-you)).
 
 **Indexes.** `comments`: B-tree on (member, platform) and on theme; GIN on the `tsvector`; HNSW on
 `binary_quantize(vector)::bit(1024)` (~1.5 GB); the nearest ~400 are re-checked with the full vectors (`halfvec(1024)`,
@@ -183,7 +196,7 @@ dashboard).
 | Word search | `LIKE` over every comment | full-text search (`tsvector`) |
 | Country settings | `country/jp.json` | `country/eu.json`: the Parliament, 719 MEPs, EP posts, a **multilingual** language block (24 languages) |
 | Parties | one level | **two levels**: EP group + national party |
-| Places | prefectures + regional blocks | **member states** |
+| Places | prefectures + regional blocks | **member states, each with its context** (`member_states`): when an answer concerns an MEP or a country, that country's notes go into the material (as KAI's LIMIT lines), e.g. "Germany: several cigarette factories (PMI, Reemtsma/Imperial, JTI, BAT)" |
 | Platforms | 4, written into the code in about 10 places | **as rows**, read from the settings (6 now, more later: a new platform = settings + one loader) |
 | "Since the election" | one election date | the 2024 EP election, or the rule removed |
 | What MEPs say themselves | Diet speeches on tobacco | **their platform cards and single posts** (LinkedIn now) + plenary on tobacco |
@@ -258,9 +271,8 @@ One-off: embedding all comments, cards and LinkedIn posts with `text-embedding-3
 2. **Database: Cloud SQL, always on** (decided 23 Nov; a night-and-weekend schedule can come later).
 3. **Embeddings: KAI's model**, `text-embedding-3-large` at 1024 dimensions (decided 23 Nov; ~$20 once).
 4. **Search over all comments: the small binary index (recommended) or themes + one member at a time.**
-5. **Code: build the EU backend as KAI's country-neutral core + an EU adapter (recommended), or fork KAI.** The first
-   lets Japan or a third country move onto it later; a fork is a week faster now but every fix is made twice. KAI itself
-   stays on Chroma (your 5 Nov decision).
+5. **Code: a copy of KAI, edited for the EU** (decided 24 Nov: MAIA and KAI are separate products). KAI is not touched
+   and stays on SQLite + Chroma; a fix to the shared machinery is made in each where it applies.
 6. **LinkedIn engagers: shown by name**, as on the dashboard (decided 23 Nov).
 7. **Keep one backend instance warm?** Recommended no (it would cost ~$60–90 a month for 7 users); the price is ~20 s
    on the first question after a quiet spell.
@@ -268,6 +280,9 @@ One-off: embedding all comments, cards and LinkedIn posts with `text-embedding-3
 9. **Single LinkedIn posts: loaded too**, in `platform_posts` (decided 23 Nov).
 10. **The tag counts (specific / support / criticism) on the dashboard?** Only if they are shown there too can MAIA
     report them; otherwise the tags stay filters.
+11. **Country context research: done 24 Nov** by research agents, then three independent fact-checkers
+    (`country_context/`: 604 facts; 476 accepted, 84 corrected and 5 re-checked from the checkers' findings, 4 unverified and 35 unknown, which MAIA doesn't use; `review.xlsx`). Political facts change
+    quickly (Spain votes 29 Nov 2026, Sweden has no government yet): refresh them before loading and at least yearly.
 
 ---
 
@@ -279,18 +294,22 @@ One-off: embedding all comments, cards and LinkedIn posts with `text-embedding-3
 | 1 | `maia-db`: Cloud SQL instance, private network, users, migrations 001–00x, one restore test | 2 days |
 | 2 | `maia-ingest`, loading: full load via Cloud Storage, one-MEP load, checks, the platform card builder and platform posts; the first embedding run (overnight, Batch API) | 3–4 days |
 | 3 | `maia-ingest` as a service: the add path in a container (notebooks, embedding model, Chrome for cards), the pipeline's data moved to `maia-data`, the job and its trigger, run records, one run at a time, per-admin keys | 1.5–2 weeks |
-| 4 | `maia-api`: storage moved to Postgres, `eu.json`, platforms as rows, two-level parties, member states, votes, platform cards and posts, edge cases, tags as filters | 1.5–2 weeks |
+| 4 | `maia-api` (a copy of KAI's code): storage moved to Postgres, `eu.json`, platforms as rows, two-level parties, member states and their context, votes, platform cards and posts, edge cases, tags as filters | 1–1.5 weeks |
 | 5 | Dashboard: nginx routes, private network, panel filters, admin pages (Add data, Runs, Keys) | 3–4 days |
+| 5b | Country context: the 27 country rows and the EU row researched with sources and checked (can run alongside) | 2–3 days |
 | 6 | Tests: offline matrix, EU `dashboard_check`, snapshot (+ binary index recall), live chat tests, ingestion tests | 3–4 days |
 | 7 | Deploy, load test, your round of questions | 2 days |
-|   | **Total** | **about 6–7 weeks** |
+|   | **Total** | **about 5.5–6.5 weeks** |
 
 ## 11. Data notes to keep in mind
 
-- **Periods differ by source**: comments 26 Oct 2025 – 26 Oct 2026; posts and weekly activity from 1 Jan 2026 to the
-  latest post (now 17 Nov 2026). Answers state the period of what they used.
+- **Periods run up to the latest data (rolling)**: no end date anywhere. Comments from the start of collection (late Oct
+  2025; a few Instagram and LinkedIn ones earlier) up to the latest comment of each delivery; posts and weekly activity
+  from 1 Jan 2026 (the dashboard's start) up to the latest post. Each update moves the end. Answers state the dates of
+  what they used.
 - **Facebook comments have no date of their own**: their post's date is used.
-- **Tobacco evidence was searched for 374 MEPs** (12 countries, 7 committees): for the others "no evidence" means "not
-  searched", and answers must say so.
+- **Tobacco evidence: "none found" and "not searched" are different answers.** Only 374 of the 719 MEPs were searched
+  (12 countries, 7 committees; the `screened` table). For those 374, no evidence means **searched, none found**. For the
+  other 345 it means **not searched**: MAIA must say "this MEP wasn't searched for tobacco ties", never "no ties found".
 - **Small mismatches found while planning** (to check before the full load): the clustering comment files have 172 fewer
   rows than the member files, and the tag files about 19.6k more keys than kept comments.
