@@ -26,7 +26,7 @@ def write(name, posts):
 
 # X
 posts = {}
-for fn in glob.glob(os.path.join(HERE, 'X_translated_comments', '*', '*.csv')):
+for fn in glob.glob(os.path.join(HERE, 'X_translated_comments', 'X_members_comments_translated', '*.csv')):   # not normalization_audit/
     with open(fn, encoding='utf-8-sig', newline='') as f:
         for r in csv.DictReader(f):
             pid = (r.get('post_id') or '').strip()
@@ -58,7 +58,7 @@ write('all_tiktok_profiles_posts.csv', posts)
 
 # Instagram: the latest like / comment count seen for each post
 latest = {}
-for fn in glob.glob(os.path.join(HERE, 'IG_translated_comments', '*', '*.csv')):
+for fn in glob.glob(os.path.join(HERE, 'IG_translated_comments', 'members_posts_translated_MEP', '*.csv')):   # not normalization_audit/
     with open(fn, encoding='utf-8-sig', newline='') as f:
         for r in csv.DictReader(f):
             pid, likes, when = (r.get('post_id') or '').strip(), (r.get('post_likes') or '').strip(), r.get('export_updated_at') or r.get('timestamp') or ''

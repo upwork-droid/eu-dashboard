@@ -97,6 +97,22 @@ Then the dashboard: `2_dashboard/comment_cards.py` attaches the cards when the d
   existing MEP: step 1 gave the same rows as the full run, the row swap left a 748k-row file byte-identical, step 4 rewrote
   the same files, step 5 skipped the finished MEP, step 2 queued only that MEP's comments. TikTok, LinkedIn and YouTube come
   as one combined file per platform and are not handled yet.
+- **No date cutoff (24 Nov):** step 1 kept 26 Oct 2025 – 26 Oct 2026 until then; now every comment the files hold is used
+  (`PERIOD_START` / `PERIOD_END` = None in the notebook; set them only to limit a run on purpose). The cutoff had kept out
+  Facebook 4,444, Instagram 50,807, X 15,463, TikTok 21,339, LinkedIn 1,166 and YouTube 720 comments.
+- **Whole platforms at once (24 Nov):** `scripts/refresh.py` redoes whole platforms after a new delivery (`--new
+  x=<zip or folder>`: the old folder goes to `1_social_media/_replaced/`) or a rule change (`--platforms all`): check →
+  replace → clean → cap → tag (only untagged comments) → build → cluster (only MEPs whose comments changed) → posts →
+  dashboard; `--check` first; it stops if an MEP would have fewer comments than before (`--allow-fewer` to go on).
+  Files marked with a `Delta` column (Yes = new) are counted from it; without one, from the comment IDs. One run at a
+  time (`1_social_media/.pipeline.lock`, shared with `add_data.py`). For one MEP's file, `add_data.py` stays the way.
+- **Step 5 per platform (24 Nov):** when an MEP's comments change on one platform, only that platform is clustered
+  and labelled again; their other platforms keep their themes, labels and comment assignments exactly, and the summary
+  is redone (one AI call). Each platform's result stores its own `input_fingerprint`; results from before 24 Nov count a
+  platform as unchanged when its comment rows equal the saved `members/<id>_comments.csv`. `REDO_ALL_PLATFORMS = True`
+  in the notebook's settings goes back to redoing every platform. `CLUSTER_TEST_DIR=<folder>` runs it on a copy.
+  Tested on a copy (Sebastião Bugalho): X changed → Facebook and Instagram byte-identical, X relabelled; then Instagram
+  changed → Facebook and X kept.
 - **Order note:** step 2 needs step 3's output (its kept comments), so the real order is 1 -> 3 -> 2 -> 4 -> 5.
 - **Still Japan-specific:** step 2's prompt and step 5's labelling prompts describe Japanese members of parliament; the
   generic-reaction word lists in step 1 cover English and Japanese only.

@@ -121,6 +121,18 @@ def posts_from_comments(platform, path, mep, keep_unverified=False):
     return [{k: v for k, v in p.items() if not k.startswith("_")} for p in posts.values()]
 
 
+def add_account(mep_id, platform, url, file):
+    """Records an account only (its posts come from elsewhere, e.g. X posts from the comment files)."""
+    ADDED.mkdir(exist_ok=True)
+    key = account_key(url)
+    rows = read_rows(ACCOUNTS)[1] if ACCOUNTS.exists() else []
+    if any(r["platform"] == platform and account_key(r["url"]) == key for r in rows):
+        return
+    rows.append({"mep_id": mep_id, "platform": platform, "url": url, "file": file,
+                 "added_at": datetime.datetime.now().isoformat(timespec="seconds")})
+    write_rows(ACCOUNTS, ACCOUNT_FIELDS, rows, (False, "\n"))
+
+
 def save_added(mep_id, platform, url, posts, file):
     """Records the account and keeps its posts in added/ (replacing what an earlier run kept for the same account)."""
     ADDED.mkdir(exist_ok=True)

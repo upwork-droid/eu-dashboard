@@ -3,6 +3,7 @@
 /*
 !/.gitignore
 !/COMMENT_ANALYSIS_STEPS.md
+!/docs/
 !/scripts/
 
 # dashboard build: the scripts, settings and templates (not the built output, photos or backups)

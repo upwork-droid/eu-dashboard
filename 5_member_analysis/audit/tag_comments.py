@@ -60,6 +60,7 @@ if SMOKE:
     TAGS, WINDOW = HERE / "usefulness_tags_smoke", 20
 PLATFORMS = [p for p in os.getenv("TAG_PLATFORMS", "").split(",") if p] or list(TEXT)   # data added later: only these
 ONLY_MEMBERS = {m for m in os.getenv("TAG_MEMBERS", "").split(",") if m}                 # ... and only these MEPs
+SKIP_SAMPLE = bool(os.getenv("TAG_SKIP_SAMPLE"))   # scripts/refresh.py: only the kept comments (phase 2), no sample of capped MEPs
 if set(PLATFORMS) - set(TEXT):
     sys.exit(f"TAG_PLATFORMS must be among {list(TEXT)}")
 LOG_CALLS = TAGS / "api_calls.jsonl"
@@ -356,7 +357,7 @@ async def run():
     workers = [asyncio.create_task(worker(k, i, queue, st)) for k in st.keys for i in range(MAX_WORKERS)]
     ctl = asyncio.create_task(controller(st))
     try:
-        for phase in ((1,) if SMOKE else (1, 2)):
+        for phase in ((1,) if SMOKE else (2,) if SKIP_SAMPLE else (1, 2)):
             for p in (["tiktok"] if SMOKE else PLATFORMS):
                 if st.stop:
                     break

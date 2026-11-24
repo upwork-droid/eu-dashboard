@@ -28,6 +28,7 @@ TikTok, LinkedIn and YouTube arrive as one combined file per platform: not handl
 from __future__ import annotations
 
 import argparse
+import atexit
 import os
 import re
 import shutil
@@ -355,6 +356,11 @@ def main():
     if not a.yes and input("\nStart? [y/N] ").strip().lower() not in ("y", "yes"):
         say("Not started.")
         return
+    lock = SOCIAL / ".pipeline.lock"   # shared with scripts/refresh.py: one pipeline run at a time
+    if lock.exists():
+        stop(f"another run holds {lock} (pid {lock.read_text().strip()}); if none is running, delete the file")
+    lock.write_text(str(os.getpid()))
+    atexit.register(lambda: lock.unlink(missing_ok=True))
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir = RUNS / f"{stamp}_{member_id}_{platform}"
