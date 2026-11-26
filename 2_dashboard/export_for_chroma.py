@@ -57,7 +57,8 @@ def main():
         for r in csv.DictReader(open(CLUSTERS, encoding='utf-8-sig')):
             clusters[(r['member_id'], r['platform'].lower(), r['label'].strip().lower())] = r
     for i, p in enumerate(people):
-        mid, cat, br = f'm{i:03d}', seat(p), p.get('br') or {}
+        # the card ids start with the MEP id (as the platform cards'), so adding or removing an MEP never renumbers anyone else's cards
+        mid, cat, br = str(p['mep']) if p.get('mep') else f'm{i:03d}', seat(p), p.get('br') or {}
         base = flat({'member_id': mid, 'mep_id': p.get('mep'), 'name_en': p.get('n'), 'political_group': p.get('party'), 'national_party': p.get('np'),
                      'member_state': p.get('ms'), 'seat_category': SEAT[cat], 'tobacco_searched': bool(p.get('srch')), 'network': p.get('cau') or '',
                      'facebook': p.get('fbu'), 'instagram': p.get('igu'), 'x': p.get('xu'), 'youtube': p.get('ytu'), 'linkedin': p.get('liu')})

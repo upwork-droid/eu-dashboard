@@ -67,10 +67,9 @@ server {
         proxy_set_header X-Forwarded-Host $http_x_forwarded_host;
     }
 
-    # no chatbot yet: the page asks /api/health and, with no answer, keeps the chat panel hidden
-    location /api/ {
-        return 404;
-    }
+    # MAIA's API (/api/ -> maia-be): maia-fe's route, copied into nginx/maia/ by the build and filled in at start-up (06-maia.envsh).
+    # Without MAIA_BE_URL it is removed: /api/ then falls to the last block (404 after the login), and the page keeps the chat hidden.
+    include /etc/nginx/conf.d/maia/*.conf;
 
     # everything else (data.js, photos, the member cards in cards/) only after logging in
     location / {

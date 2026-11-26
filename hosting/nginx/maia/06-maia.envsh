@@ -1,0 +1,14 @@
+#!/bin/sh
+# Sourced by the nginx image before the templates are filled in (*.envsh in /docker-entrypoint.d/). MAIA_BE_URL set: /api/ goes to
+# maia-be (maia-api.conf.template). Not set: the route is removed, /api/ answers 404 and the page keeps the chat tab hidden, as
+# before the chatbot.
+MAIA_BE_URL="${MAIA_BE_URL%/}"
+if [ -z "$MAIA_BE_URL" ]; then
+  rm -f /etc/nginx/templates/maia/*.template
+  echo "06-maia: MAIA_BE_URL not set: no chat (the Ask tab stays hidden)"
+else
+  MAIA_BE_HOST="${MAIA_BE_URL#*://}"
+  MAIA_BE_HOST="${MAIA_BE_HOST%%/*}"
+  export MAIA_BE_URL MAIA_BE_HOST
+  echo "06-maia: /api/ -> $MAIA_BE_URL"
+fi

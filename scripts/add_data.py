@@ -299,6 +299,19 @@ def replace_member_rows(target, staged, member_id):
     return removed, len(new)
 
 
+def unfinished_note(since):
+    """The MEPs step 5 left without a summary or a label after its own retry (5_member_analysis/clustering/unfinished.json, written by
+    run_clustering.py), when this run wrote it: said at the end of a run, so it can't pass unnoticed. "" when there are none."""
+    path = CLUSTERING / "unfinished.json"
+    if not path.exists() or path.stat().st_mtime < since:
+        return ""
+    import json
+    members = json.loads(path.read_text(encoding="utf-8"))["members"]
+    return (f"\nWARNING: {len(members)} MEP(s) still without a summary or a theme label after a retry (an AI call failed): "
+            f"{', '.join(members)}. Their cards are incomplete. Run them again, then the dashboard step:\n"
+            f"  {PY} 5_member_analysis/clustering/run_clustering.py --members {','.join(members)}")
+
+
 def next_version():
     tags = subprocess.run(["git", "tag", "-l", "v*"], cwd=ROOT, capture_output=True, text=True).stdout.split()
     parsed = sorted(tuple(int(x) for x in t[1:].split(".")) for t in tags if re.fullmatch(r"v\d+(\.\d+){1,2}", t))
@@ -448,6 +461,9 @@ def main():
             minutes += run("dashboard", run_dir, ["python3", script], cwd=ROOT / "2_dashboard")
         say(f"dashboard rebuilt into {SITE.relative_to(ROOT)}/, MAIA's card files in 2_dashboard/output/chroma/ ({minutes:.1f} min)")
 
+    note = unfinished_note(started)
+    if note:
+        say(note)
     say(f"\nDone in {(time.time() - started) / 60:.0f} min. Logs: {run_dir.relative_to(ROOT)}/")
     say(f"Card: {CLUSTERING / 'cards' / f'{member_id}_card.pdf'}")
     say("Put it live (the dashboard code is unchanged, so only the data goes up):")

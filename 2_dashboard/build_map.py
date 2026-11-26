@@ -605,6 +605,31 @@ tpl0 = open(os.path.join(HERE, 'template', 'head.html'), encoding='utf-8').read(
 for k in ('brand', 'kicker', 'page_title'): tpl0 = tpl0.replace('{{' + k + '}}', CFG.get(k) or '')
 for k, v in FIXES.get('template_notes', {}).items(): tpl0 = tpl0.replace('{{note:' + k + '}}', v)
 tpl0 = re.sub(r'\{\{note:[^}]*\}\}', '', tpl0)
+# MAIA's chat panel lives in its own folder (maia/maia-fe, next to this project; MAIA_FE=<folder> for another place): its three files go
+# where the template has <!--__MAIA_PANEL__-->. Without them the page has no chat (the Ask tab stays hidden), as before the chatbot.
+MAIA_FE = os.environ.get('MAIA_FE') or os.path.join(os.path.dirname(SRC), 'maia', 'maia-fe')
+def maia_panel():
+    d = os.path.join(MAIA_FE, 'panel')
+    parts = [os.path.join(d, f) for f in ('panel.css', 'panel.html', 'panel.js')]
+    if not all(os.path.exists(f) for f in parts):
+        print('MAIA chat panel: not in', d, '- the page is built without the chat')
+        return ''
+    css, html, js = (open(f, encoding='utf-8').read() for f in parts)
+    print('MAIA chat panel:', d)
+    return f'<style>\n{css}</style>\n\n{html}\n<script>\n{js}</script>'
+tpl0 = tpl0.replace('<!--__MAIA_PANEL__-->', maia_panel())
+# ... and its nginx route (/api/ -> maia-be) goes into the hosting bundle, so the dashboard's image carries it (hosting/Dockerfile)
+def maia_nginx():
+    src, dst = os.path.join(MAIA_FE, 'nginx'), os.path.join(SRC, 'hosting', 'nginx', 'maia')
+    files = ['maia-api.conf.template', '06-maia.envsh']
+    if not all(os.path.exists(os.path.join(src, f)) for f in files):
+        print('MAIA nginx route: not in', src, '- the image is built without the chat route')
+        return
+    os.makedirs(dst, exist_ok=True)
+    for f in files:
+        shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+    print('MAIA nginx route:', src, '->', dst)
+maia_nginx()
 tpl = tpl0.replace('/*__START__*/"2026-01-01"', json.dumps(T0.isoformat())).replace('/*__END__*/"2026-12-31"', json.dumps(END.isoformat())) \
           .replace('/*__TBQ__*/null', json.dumps(TBQ, ensure_ascii=False)).replace('/*__WIN__*/null', json.dumps(WINJ, ensure_ascii=False)) \
           .replace('/*__META__*/null', json.dumps(META, ensure_ascii=False))

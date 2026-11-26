@@ -13,6 +13,8 @@ where it left off, and after adding a missing profile the same command reruns on
                layout); --members id1,id2 limits it to those members
   --members id1,id2   (without --cards-only) the full run for those members only, in one chunk; the others are kept as they are
                (scripts/add_data.py uses it). Ends with exit code 1 if a chunk failed.
+Members left without a summary or a label (an AI call failed) are tried once more at the end; any still unfinished are written to
+unfinished.json (scripts/refresh.py and add_data.py show them) with the command to run them again.
 A refused ICA key or budget stops the whole run.
 """
 import argparse
@@ -25,6 +27,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 NOTEBOOK = HERE / "YouTube_Comment_Clustering.ipynb"
+UNFINISHED = HERE / "unfinished.json"   # MEPs still without a summary or a label after the retry (refresh.py / add_data.py show it)
 
 
 def say(text):
@@ -37,20 +40,38 @@ def code_cells():
             if c["cell_type"] == "code" and not "".join(c["source"]).lstrip().startswith("%")]
 
 
-def run_chunk(cells, chunk):
+def run_chunk(cells, chunk, ran=None):
+    """Runs the notebook for one chunk; -> the fatal stop ("" if none). `ran` (a set) gets the member ids the chunk worked on."""
     os.environ["MEMBER_CHUNK"] = chunk
     namespace = {"__name__": "__main__"}
-    for i, source in cells:
-        try:
-            exec(compile(source, f"<cell {i}>", "exec"), namespace)
-        except Exception as error:   # noqa: BLE001
-            if type(error).__name__ == "NothingToDo":
-                say(f"chunk {chunk}: {error}")
-                return ""
-            raise
-        if namespace.get("FATAL_STOP"):
-            return namespace["FATAL_STOP"]
-    return ""
+    try:
+        for i, source in cells:
+            try:
+                exec(compile(source, f"<cell {i}>", "exec"), namespace)
+            except Exception as error:   # noqa: BLE001
+                if type(error).__name__ == "NothingToDo":
+                    say(f"chunk {chunk}: {error}")
+                    return ""
+                raise
+            if namespace.get("FATAL_STOP"):
+                return namespace["FATAL_STOP"]
+        return ""
+    finally:
+        if ran is not None:
+            ran.update(namespace.get("results") or {})
+
+
+def unfinished(member_ids):
+    """The members whose saved result has no summary, or a theme without a label (an AI call that failed: ICA's empty replies, 24 Nov
+    2026, left 4 MEPs without a summary and nothing said so)."""
+    out = []
+    for m in sorted(member_ids):
+        path = HERE / "members" / f"{m}.json"
+        d = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        if not d.get("summary") or not all((c.get("label") or "").strip() for p in (d.get("platforms") or {}).values()
+                                           for c in p.get("clusters") or []):
+            out.append(m)
+    return out
 
 
 def cards_only(members=None):
@@ -100,14 +121,14 @@ def main():
         os.environ["SELECT_MEMBERS"] = a.members
         a.chunks, a.only = 1, 1
     chunks = [a.only] if a.only else range(a.start, a.chunks + 1)
-    failed = []
+    failed, ran = [], set()
     say(f"start: chunks {list(chunks)} of {a.chunks}, LLM {'off' if a.no_llm else 'on'}")
     for k in chunks:
         chunk = f"{k}/{a.chunks}"
         t0 = time.time()
         say(f"chunk {chunk}: start")
         try:
-            fatal = run_chunk(cells, chunk)
+            fatal = run_chunk(cells, chunk, ran)
         except Exception:   # noqa: BLE001
             traceback.print_exc()
             failed.append(chunk)
@@ -117,6 +138,22 @@ def main():
         if fatal:
             say(f"STOPPED: ICA refused ({fatal}). Fix the key, then run the same command again.")
             sys.exit(2)
+    if not a.no_llm and ran:
+        missing = unfinished(ran)
+        if missing:   # once more for these only: what they have is reused (SKIP_DONE, label hash), only what is missing is asked for
+            say(f"{len(missing)} members without a summary or a label (an AI call failed): trying them once more: {missing}")
+            os.environ["SELECT_MEMBERS"] = ",".join(missing)
+            fatal = run_chunk(cells, "1/1")
+            if fatal:
+                say(f"STOPPED: ICA refused ({fatal}). Fix the key, then run the same command again.")
+                sys.exit(2)
+            missing = unfinished(missing)
+        if missing:
+            UNFINISHED.write_text(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "members": missing}, indent=1), encoding="utf-8")
+            say(f"STILL UNFINISHED after the retry ({len(missing)}): {missing}. Their cards lack a summary or a label. Run again: "
+                f"5_member_analysis/clustering/run_clustering.py --members {','.join(missing)}")
+        else:
+            UNFINISHED.unlink(missing_ok=True)
     say("end" + (f": failed chunks {failed} (run again: finished MEPs are skipped)" if failed else ": all chunks done"))
     if failed:
         sys.exit(1)

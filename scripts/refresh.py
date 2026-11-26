@@ -338,6 +338,9 @@ def main():
     finally:
         LOCK.unlink(missing_ok=True)
 
+    note = A.unfinished_note(started)
+    if note:
+        say(note)
     say(f"\nDone in {(time.time() - started) / 3600:.1f} h. Logs: {run_dir.relative_to(ROOT)}/")
     say("Put it live:")
     say(f'  cd "{ROOT}"')

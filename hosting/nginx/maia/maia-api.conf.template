@@ -1,0 +1,26 @@
+# MAIA's API route inside the EU dashboard's nginx (included in its server block: hosting/nginx/site.conf.template). Kept here in
+# maia-fe and copied into the dashboard's hosting/nginx/maia/ by its build (2_dashboard/build_map.py), like the chat panel.
+# /api/* (except /api/me, the login service's) goes to maia-be, its own Cloud Run service with internal ingress: reached through
+# the private network (the dashboard's VPC egress), never from the internet. Only after the login check here; maia-be checks the
+# same signed cookie again and takes who is asking from it, so nginx sends no X-Auth-* headers. Answers stream (SSE): no buffering.
+# ${MAIA_BE_URL} (https://maia-be-....run.app) and ${MAIA_BE_HOST} are filled in at start-up (06-maia.envsh).
+location /api/ {
+    auth_request /_auth;
+    proxy_pass ${MAIA_BE_URL};
+    proxy_ssl_server_name on;
+    proxy_ssl_name ${MAIA_BE_HOST};
+    proxy_set_header Host ${MAIA_BE_HOST};
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+    proxy_set_header X-Auth-User "";
+    proxy_set_header X-Auth-Roles "";
+    proxy_buffering off;
+    proxy_cache off;
+    gzip off;
+    proxy_connect_timeout 30s;   # maia-be scales to 0: the first question after a quiet spell waits for an instance (~20 s)
+    proxy_read_timeout 90s;
+    proxy_send_timeout 90s;
+    client_max_body_size 64k;
+}
