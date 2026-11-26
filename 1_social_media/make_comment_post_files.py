@@ -5,12 +5,14 @@ Run:  python3 make_comment_post_files.py      (before make_post_files.py; re-run
 Reads   X_translated_comments/*/*.csv     X comments (one file per MEP)
         TT_translated_comments/*.csv      TikTok comments
         IG_translated_comments/*/*.csv    Instagram comments, which carry each post's like count at the time they were collected
-Writes  all_X_profiles_posts.csv          one row per X post that received comments (the comment data only shows those)
+Writes  all_X_profiles_posts.csv          one row per X post: those with comments, plus every post in X_posts_translated
         all_tiktok_profiles_posts.csv     one row per TikTok video that received comments
         ig_post_likes_latest.csv          latest like and comment count per Instagram post, used by make_post_files.py
 
 Post dates come from the post IDs: X IDs carry the time in milliseconds (id >> 22, from 4 Nov 2010), TikTok IDs in seconds (id >> 32).
-Reactions on X posts and TikTok videos are not in these files, so reactions_total is left empty.
+X: every post of the MEPs' own post deliveries (X_posts_translated/x_posts_translated.csv, own_posts.py) is added, with its reactions and
+comments; without that file, only the posts that received comments are known and reactions_total stays empty. TikTok: reactions are
+not in these files, so reactions_total is left empty.
 """
 import csv, datetime, glob, os, sys, collections
 csv.field_size_limit(sys.maxsize)
@@ -38,6 +40,25 @@ for fn in glob.glob(os.path.join(HERE, 'X_translated_comments', 'X_members_comme
                                   'reactions_total': '', 'comments_total': '', 'comments_collected': 0, 'collected_at_utc': '', 'Fit in period': 'Y'}
             p['comments_collected'] += 1
             p['collected_at_utc'] = max(p['collected_at_utc'], (r.get('collected_at_utc') or '')[:10])
+# every X post the MEPs made (own_posts.py: the merged post deliveries, with reactions and comments), laid over the posts known from
+# the comments, which only show posts that received comments (25 Nov: 104,648 of 141,314 posts). A post in both keeps its comment count
+own = os.path.join(HERE, 'X_posts_translated', 'x_posts_translated.csv')
+if os.path.exists(own):
+    n_new = 0
+    with open(own, encoding='utf-8-sig', newline='') as f:
+        for r in csv.DictReader(f):
+            pid = (r.get('post_id') or '').strip()
+            if not pid.isdigit() or (r.get('Fit in period') or 'Y').strip().upper() != 'Y': continue
+            p = posts.get(pid)
+            if not p:
+                n_new += 1
+                p = posts[pid] = {'mep_id': r.get('mep_id'), 'full_name': r.get('full_name'), 'source_url': r.get('source_url'), 'post_id': pid,
+                                  'post_created_at_utc': iso(((int(pid) >> 22) + 1288834974657) / 1000), 'post_url': r.get('post_url'),
+                                  'reactions_total': '', 'comments_total': '', 'comments_collected': 0, 'collected_at_utc': '', 'Fit in period': 'Y'}
+            p['reactions_total'] = r.get('reactions_total') or p['reactions_total']
+            p['comments_total'] = r.get('comments_total') or p['comments_total']
+            p['collected_at_utc'] = max(p['collected_at_utc'], (r.get('collected_at_utc') or '')[:10])
+    print(f'X: {n_new:,} posts with no collected comments added from the post deliveries (X_posts_translated)')
 write('all_X_profiles_posts.csv', posts)
 
 # TikTok

@@ -54,7 +54,7 @@ flowchart LR
   J -->|load that MEP| DB[(Cloud SQL<br/>Postgres 17 + pgvector)]
   J -->|new dashboard version,<br/>no traffic until go live| FE
   subgraph gcp [GCP research-tool-pro1, asia-southeast1]
-    FE[EU dashboard<br/>nginx + login + admin pages<br/>Cloud Run] -->|/api/chat/stream<br/>private network| BE[maia-api<br/>KAI pipeline on Postgres<br/>Cloud Run, internal, scales to 0]
+    FE[EU dashboard<br/>nginx + login + admin pages<br/>Cloud Run] -->|/api/chat/stream<br/>private network| BE[maia-be<br/>KAI pipeline on Postgres<br/>Cloud Run, internal, scales to 0]
     BE --> DB
   end
   BE -->|router, answer, verify,<br/>1 embedding per question| AI[OpenAI]
@@ -65,8 +65,8 @@ flowchart LR
 | --- | --- | --- | --- |
 | **Part 1** · Database | `maia-db` (migrations, users, settings) | Cloud SQL for PostgreSQL 17 + pgvector, private IP only | backend (read-only user), ingestion (writer user) |
 | **Part 2** · Ingestion | `maia-ingest` | a Cloud Run job (and the same code on a Mac if needed) | the buckets, the database, ICA, OpenAI (embeddings), the dashboard deploy |
-| **Part 3** · Backend | `maia-api` | Cloud Run, internal ingress, 0 instances when idle | database, OpenAI |
-| **Part 4** · Frontend | the EU dashboard (`EU_TPD_dashboard/hosting`) | Cloud Run, already live | backend; starts ingestion runs |
+| **Part 3** · Backend | `maia-be` | Cloud Run, internal ingress, 0 instances when idle | database, OpenAI |
+| **Part 4** · Frontend | `maia-fe` (the chat panel, its nginx route, the admin pages), served by the EU dashboard (`EU_TPD_dashboard/hosting`) | Cloud Run, already live | backend; starts ingestion runs |
 
 ---
 
@@ -174,7 +174,7 @@ dashboard).
 
 ---
 
-## 5. Part 3 · Backend (`maia-api`)
+## 5. Part 3 · Backend (`maia-be`)
 
 **What stays from KAI** (`6_chatbot/app/`): the whole flow.
 
@@ -217,7 +217,12 @@ per question in a Cloud Storage bucket.
 
 ---
 
-## 6. Part 4 · Frontend (the EU dashboard)
+## 6. Part 4 · Frontend (`maia-fe`, served by the EU dashboard)
+
+Decided 26 Nov: MAIA's frontend code has its own folder, `maia/maia-fe`, next to `maia-db`, `maia-ingest` and `maia-be` (the backend,
+renamed from maia-api the same day). The EU dashboard's build copies it into the site, so it is still one site, one login and one
+deploy (`eu-dashboard`).
+
 
 Already live (`eu-dashboard`). What it needs:
 
@@ -267,7 +272,7 @@ One-off: embedding all comments, cards and LinkedIn posts with `text-embedding-3
 
 ## 9. Decisions for you
 
-1. **Name: MAIA** (decided 23 Nov). Repositories and services: `maia-db`, `maia-ingest`, `maia-api`.
+1. **Name: MAIA** (decided 23 Nov). Repositories and services: `maia-db`, `maia-ingest`, `maia-be`.
 2. **Database: Cloud SQL, always on** (decided 23 Nov; a night-and-weekend schedule can come later).
 3. **Embeddings: KAI's model**, `text-embedding-3-large` at 1024 dimensions (decided 23 Nov; ~$20 once).
 4. **Search over all comments: the small binary index (recommended) or themes + one member at a time.**
@@ -294,7 +299,7 @@ One-off: embedding all comments, cards and LinkedIn posts with `text-embedding-3
 | 1 | `maia-db`: Cloud SQL instance, private network, users, migrations 001–00x, one restore test | 2 days |
 | 2 | `maia-ingest`, loading: full load via Cloud Storage, one-MEP load, checks, the platform card builder and platform posts; the first embedding run (overnight, Batch API) | 3–4 days |
 | 3 | `maia-ingest` as a service: the add path in a container (notebooks, embedding model, Chrome for cards), the pipeline's data moved to `maia-data`, the job and its trigger, run records, one run at a time, per-admin keys | 1.5–2 weeks |
-| 4 | `maia-api` (a copy of KAI's code): storage moved to Postgres, `eu.json`, platforms as rows, two-level parties, member states and their context, votes, platform cards and posts, edge cases, tags as filters | 1–1.5 weeks |
+| 4 | `maia-be` (a copy of KAI's code): storage moved to Postgres, `eu.json`, platforms as rows, two-level parties, member states and their context, votes, platform cards and posts, edge cases, tags as filters | 1–1.5 weeks |
 | 5 | Dashboard: nginx routes, private network, panel filters, admin pages (Add data, Runs, Keys) | 3–4 days |
 | 5b | Country context: the 27 country rows and the EU row researched with sources and checked (can run alongside) | 2–3 days |
 | 6 | Tests: offline matrix, EU `dashboard_check`, snapshot (+ binary index recall), live chat tests, ingestion tests | 3–4 days |

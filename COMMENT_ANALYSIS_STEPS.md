@@ -129,3 +129,25 @@ Then the dashboard: `2_dashboard/comment_cards.py` attaches the cards when the d
 - **Still Japan-specific:** step 2's prompt and step 5's labelling prompts describe Japanese members of parliament; the
   generic-reaction word lists in step 1 cover English and Japanese only.
 - **Keys:** step 2 reads `ICA_API_KEY` or `OPENAI_API_KEY` from the shell (or a `.env` here); step 5 asks for the ICA key once.
+
+## The MEPs' own posts (X; 25 Nov 2026)
+
+Not comments: the MEPs' own posts, translated, delivered per account (`<handle>__MEP.csv`, with `mep_id`, `text`,
+`translated_comment` = the post's English, reactions / comments / views). One command takes a delivery to the dashboard:
+
+```
+~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py x ~/Downloads/X_members_post_texts_translated.zip   # --check first
+```
+
+- **merge** (`1_social_media/own_posts.py`): into `1_social_media/X_posts_translated/x_posts_translated.csv`, by post_id. New posts
+  added, known posts updated (a delivery that lost a text keeps the old one), nothing deleted unless `--replace`; every delivery
+  logged in `deliveries.jsonl`. Re-reading the same delivery changes nothing.
+- **posts**: the dashboard counts EVERY X post (`make_comment_post_files.py` lays the post file over the posts known from comments,
+  which only showed posts that got comments: 104,648 of 141,314), with real reactions and comments.
+- **topics** (`5_member_analysis/post_topics/post_topics.py`): what they post about, the comment themes' method (local embeddings,
+  k-means + merge, labels on ICA), only for MEPs whose posts changed; new posts join the topics they fit, only new topics are
+  labelled (`--recluster` redoes all). Posts with no words (links, mentions, emoji only) count, but get no topic.
+- **dashboard**: the X card on the MEP's card ("X: what they post about": topics, most-reacted posts, posts mentioning tobacco), the
+  LinkedIn card's layout without engagers (X gives none); and MAIA's platform cards (`export_platform_cards.py`, X next to LinkedIn).
+- MAIA: maia-ingest loads the X posts into `platform_posts` (the MEP's own words, searchable and quotable) and the X cards; the
+  command for the changed MEPs is printed at the end.

@@ -17,10 +17,10 @@ PARTS = [  # the four parts: (title, colour, what it is)
     ("PART 2 · INGESTION (maia-ingest)", BLUE,
      "a service (Cloud Run job): an admin uploads a file, checks the plan, presses Run; the add path runs in the cloud "
      "with that admin's ICA key, loads the database, and a new dashboard version waits for Go live"),
-    ("PART 3 · BACKEND (maia-api)", ORANGE,
+    ("PART 3 · BACKEND (maia-be)", ORANGE,
      "a copy of KAI's code (router → scope → retriever → gate → answer → source check), edited for the EU, on Postgres · Cloud Run, internal "
      "only, 0 instances when idle"),
-    ("PART 4 · FRONTEND (the EU dashboard)", VIOLET,
+    ("PART 4 · FRONTEND: maia-fe (served by the EU dashboard)", VIOLET,
      "already live: nginx + Auth0 login + the chat panel · admin pages: Add data, Runs, Keys · the repository you have "
      "now (EU_TPD_dashboard/hosting)"),
 ]
@@ -31,7 +31,7 @@ def data_structure():
     d.text(30, 22, "MAIA data structure (plan): PART 1, the database (maia-db, Cloud SQL)", 32, INK, True)
     d.lines(30, 72, 2330, [("Rule, as KAI: things you SEARCH BY MEANING or by words and cite → tables with a vector and a full-text "
                             "column. Things you LOOK UP, COUNT or FILTER exactly → plain tables. One Postgres 17 + pgvector on Cloud "
-                            "SQL (managed): filled by PART 2 (maia-ingest), read by PART 3 (maia-api, read-only); PART 4 (the "
+                            "SQL (managed): filled by PART 2 (maia-ingest), read by PART 3 (maia-be, read-only); PART 4 (the "
                             "dashboard) never touches it directly.", GREY, False)], 17)
 
     # ---- left: searched by meaning and words
@@ -235,9 +235,9 @@ def how_it_works():
     g.text(35, 470, "GCP: one question (Cloud Run)", 24, GREEN, True)
     fy, fb = 535, 1172   # sub-frames: top and bottom
     g.rect(35, fy, 445, fb - fy, VIOLET, dashed=True)
-    g.frame_title(50, fy + 10, "PART 4 · FRONTEND: the EU dashboard", "Cloud Run · public · login · admin pages", VIOLET)
+    g.frame_title(50, fy + 10, "PART 4 · FRONTEND: maia-fe, served by the EU dashboard", "Cloud Run · public · login · admin pages", VIOLET)
     g.rect(495, fy, 800, fb - fy, ORANGE, dashed=True)
-    g.frame_title(510, fy + 10, "PART 3 · BACKEND (maia-api)", "Cloud Run · internal only · 0 instances when idle", ORANGE)
+    g.frame_title(510, fy + 10, "PART 3 · BACKEND (maia-be)", "Cloud Run · internal only · 0 instances when idle", ORANGE)
     g.rect(1310, fy, 380, fb - fy, PURPLE, dashed=True)
     g.frame_title(1325, fy + 10, "PART 1 · DATABASE", "Cloud SQL, private network", PURPLE)
 

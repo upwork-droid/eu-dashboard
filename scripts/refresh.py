@@ -22,7 +22,7 @@ Steps (each one's output in refresh_runs/<time>/<step>.log):
   cluster    step 5 per platform: only the platforms whose comments changed are clustered and labelled again (the MEP's
              other platforms keep their themes and labels; the summary is redone); unchanged MEPs are skipped
   posts      the post files (X and TikTok posts come from the comment files; added accounts re-applied)
-  dashboard  the dashboard rebuilt into hosting/site/; then it prints the deploy command
+  dashboard  the dashboard rebuilt into hosting/site/, and MAIA's card files (member_cards.jsonl, platform_cards.jsonl); then it prints the deploy command
 Takes hours (tagging and clustering most), free: ICA, with the key in ~/.config/ica/api_key.
 """
 from __future__ import annotations
@@ -330,8 +330,11 @@ def main():
                 minutes = A.run("posts", run_dir, ["python3", SOCIAL / script])
             say(f"posts     post files rebuilt ({minutes:.0f} min)")
         if "dashboard" in todo:
-            minutes = A.run("dashboard", run_dir, ["python3", "build_map.py"], cwd=ROOT / "2_dashboard")
-            say(f"dashboard rebuilt into {A.SITE.relative_to(ROOT)}/ ({minutes:.0f} min)")
+            minutes = 0
+            # the site, then MAIA's card files from it (member_cards.jsonl, platform_cards.jsonl): they read people.json
+            for script in ("build_map.py", "export_for_chroma.py", "export_platform_cards.py"):
+                minutes += A.run("dashboard", run_dir, ["python3", script], cwd=ROOT / "2_dashboard")
+            say(f"dashboard rebuilt into {A.SITE.relative_to(ROOT)}/, MAIA's card files in 2_dashboard/output/chroma/ ({minutes:.0f} min)")
     finally:
         LOCK.unlink(missing_ok=True)
 

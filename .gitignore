@@ -49,6 +49,9 @@
 !/5_member_analysis/audit/
 /5_member_analysis/audit/*
 !/5_member_analysis/audit/*.py
+!/5_member_analysis/post_topics/
+/5_member_analysis/post_topics/*
+!/5_member_analysis/post_topics/*.py
 
 # everywhere
 **/__pycache__/

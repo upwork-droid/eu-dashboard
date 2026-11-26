@@ -519,6 +519,20 @@ if os.path.exists(LA):
     print('LinkedIn audience:', LA_N, 'MEPs |', len(acc), 'accounts in the summary | not matched to an MEP:', sorted(set(acc) - used) or 'none')
 for p in people: p.pop('_lik', None)
 
+# what they post about on X (5_member_analysis/post_topics/post_topics.py, from the MEPs' own posts): the X card, the LinkedIn card's
+# shape without the engagers (the X posts come without who reacted): topics, most-reacted posts, posts that mention tobacco
+XA = path(CFG.get('x_post_topics') or '5_member_analysis/post_topics/x/x_post_topics.json')
+XA_N = 0
+if os.path.exists(XA):
+    xmeps = json.load(open(XA, encoding='utf-8'))['meps']
+    for p in people:
+        a = xmeps.get(str(p['mep'])) if p['mep'] else None
+        if not a: continue
+        p['xa'] = {'n': a['n'], 'w': a['w'], 'r': a['r'], 'c': a['c'], 'v': a['v'], 'pd': a['pd'], 'tp': a['tp'], 'ua': a['ua'],
+                   'tpo': a['tpo'], 'tob': a['tob'], 'mo': a.get('model'), 'at': (a.get('updated') or '')[:10], 'acc': a.get('account')}
+        XA_N += 1
+    print('X posts card:', XA_N, 'MEPs |', len(xmeps), 'MEPs in the topics file | not matched:', sorted(set(xmeps) - {str(p['mep']) for p in people})[:5] or 'none')
+
 
 # ---------------------------------------------------------------- checks
 print('MEPs', len(people), '| with a member state on the map', sum(1 for p in people if p['ms']),

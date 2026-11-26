@@ -22,7 +22,7 @@ Steps (each one's output is in add_data_runs/<time>_<member_id>_<platform>/<step
   posts      the account's posts into the dashboard's post file (posts, reactions, weekly activity; every post counts), and the
              account into the member list when it isn't there (as <platform>_url_2 if the first is taken). Kept in
              1_social_media/added/ (1_social_media/added_data.py), so a rebuild of the post files keeps them
-  dashboard  the dashboard rebuilt into hosting/site/; then it prints the deploy command
+  dashboard  the dashboard rebuilt into hosting/site/, and MAIA's card files (member_cards.jsonl, platform_cards.jsonl); then it prints the deploy command
 TikTok, LinkedIn and YouTube arrive as one combined file per platform: not handled here yet.
 """
 from __future__ import annotations
@@ -442,8 +442,11 @@ def main():
             say(f"          member list: {line}")
 
     if "dashboard" in todo:
-        minutes = run("dashboard", run_dir, ["python3", "build_map.py"], cwd=ROOT / "2_dashboard")
-        say(f"dashboard rebuilt into {SITE.relative_to(ROOT)}/ ({minutes:.1f} min)")
+        minutes = 0
+        # the site, then MAIA's card files from it (member_cards.jsonl, platform_cards.jsonl): they read people.json
+        for script in ("build_map.py", "export_for_chroma.py", "export_platform_cards.py"):
+            minutes += run("dashboard", run_dir, ["python3", script], cwd=ROOT / "2_dashboard")
+        say(f"dashboard rebuilt into {SITE.relative_to(ROOT)}/, MAIA's card files in 2_dashboard/output/chroma/ ({minutes:.1f} min)")
 
     say(f"\nDone in {(time.time() - started) / 60:.0f} min. Logs: {run_dir.relative_to(ROOT)}/")
     say(f"Card: {CLUSTERING / 'cards' / f'{member_id}_card.pdf'}")
