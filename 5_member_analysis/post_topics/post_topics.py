@@ -1,13 +1,13 @@
-"""What the MEPs post about on a platform (X now): the topics of their own posts, for the dashboard's platform card (the same card
+"""What the MEPs post about on a platform (X, Facebook: own_post_platforms.py): the topics of their own posts, for the dashboard's platform card (the same card
 as LinkedIn's: topics with their share, the most-reacted posts, the posts that mention tobacco), and for MAIA's platform cards.
 
   ~/miniconda3/envs/profile_analysis/bin/python 5_member_analysis/post_topics/post_topics.py x                 # every MEP whose posts changed
   ... post_topics.py x --meps 256810,197475        only these        ... --no-llm   topics without labels (no ICA calls)
   ... post_topics.py x --recluster                 every topic from scratch (labels redone)
 
-Reads   1_social_media/X_posts_translated/x_posts_translated.csv   (own_posts.py: the merged post deliveries)
-Writes  5_member_analysis/post_topics/x/members/<mep_id>.json      one MEP's topics, posts per topic, how they were last updated
-        5_member_analysis/post_topics/x/x_post_topics.json         every MEP: the card's data (2_dashboard/build_map.py reads it)
+Reads   1_social_media/<folder>/<platform>_posts_translated.csv              (own_posts.py: the merged post deliveries)
+Writes  5_member_analysis/post_topics/<platform>/members/<mep_id>.json          one MEP's topics, posts per topic, how they were last updated
+        5_member_analysis/post_topics/<platform>/<platform>_post_topics.json   every MEP: the card's data (2_dashboard/build_map.py reads it)
 
 The method is the comment themes' (5_member_analysis/clustering/YouTube_Comment_Clustering.ipynb; the rules are copied here, that
 notebook's functions can't be imported): the English texts are embedded locally (all-mpnet-base-v2, free), grouped by k-means and
@@ -15,6 +15,8 @@ merged when their centres are alike, and each group is named by the labelling mo
 (THEME_UPDATE "assign" in the notebook) join their nearest topic when similar enough; posts that fit none become a new topic once
 there are enough of them; only new topics are labelled, so topics and labels stay stable between deliveries. More than half new
 posts: that MEP's topics are made from scratch. Posts with no words (only links, mentions, emoji) count as posts but get no topic.
+Only posts in the dashboard's period count (2_dashboard/config.json period_start / period_end, own_post_platforms.period): a card
+never counts or groups posts the dashboard leaves out; posts that fall out of the period leave their topics (labels kept).
 """
 from __future__ import annotations
 
@@ -38,8 +40,10 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 if ROOT.name != "EU_TPD_dashboard":
     raise SystemExit(f"run inside EU_TPD_dashboard, not {ROOT}")
-POSTS = {"x": ROOT / "1_social_media" / "X_posts_translated" / "x_posts_translated.csv"}
-NAMES = {"x": "X"}
+sys.path.insert(0, str(ROOT / "1_social_media"))
+from own_post_platforms import PLATFORMS, in_period, merged_path, period, topics_path  # noqa: E402  (the one list of own-post platforms)
+POSTS = {p: Path(merged_path(p)) for p in PLATFORMS}
+NAMES = {p: e["name"] for p, e in PLATFORMS.items()}
 READ = dict(dtype=str, keep_default_na=False, encoding="utf-8-sig")
 
 # --- the grouping (as the comment themes; posts are fewer and longer, so the topics are fewer, like LinkedIn's 3–6)
@@ -322,7 +326,9 @@ def main():
     out = Path(__file__).resolve().parent / a.platform
     (out / "members").mkdir(parents=True, exist_ok=True)
     posts = pd.read_csv(POSTS[a.platform], **READ)
-    posts = posts[posts["Fit in period"].str.upper().isin(["Y", ""])]
+    start, end = period(ROOT)   # the dashboard's period (2_dashboard/config.json): topics and counts only from posts it counts
+    posts = posts[posts["Fit in period"].str.upper().isin(["Y", ""]) & posts["post_created_at_utc"].map(lambda d: in_period(d, start, end))]
+    print(f"{NAMES[a.platform]}: {len(posts):,} posts in the dashboard's period ({start} – {end or 'latest'})", flush=True)
     wanted = {x.strip() for x in a.meps.split(",") if x.strip()}
     encode = Encoder(out / "embedding_cache")
     todo, done = [], {}
@@ -371,9 +377,9 @@ def main():
         saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"topics": []}
         summary[mep] = {"name": p["full_name"].iloc[0], **card(a.platform, p, saved["topics"]),
                         "model": saved.get("label_model"), "updated": (saved.get("update") or {}).get("at")}
-    (out / f"{a.platform}_post_topics.json").write_text(json.dumps({"platform": a.platform, "made": datetime.date.today().isoformat(),
+    Path(topics_path(ROOT, a.platform)).write_text(json.dumps({"platform": a.platform, "made": datetime.date.today().isoformat(),
                                                                      "meps": summary}, ensure_ascii=False), encoding="utf-8")
-    print(f"-> {out / f'{a.platform}_post_topics.json'}: {len(summary)} MEPs"
+    print(f"-> {topics_path(ROOT, a.platform)}: {len(summary)} MEPs"
           + (f"; labels failed for {len(failed)} (run again): {failed[:3]}" if failed else ""))
 
 

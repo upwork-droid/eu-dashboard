@@ -1,8 +1,10 @@
-"""Adds a delivery of the MEPs' own posts (X now) and takes it through to the dashboard: every post counts, the topics of the MEPs
-whose posts changed are updated, and the X card is redone. Run it whenever a new post delivery arrives (they may come regularly).
+"""Adds a delivery of the MEPs' own posts (X, Facebook: the platforms in 1_social_media/own_post_platforms.py, the one list every step
+reads) and takes it through to the dashboard and MAIA: every post counts, the topics of the MEPs whose posts changed are updated, and
+the platform's card is redone. Run it whenever a new post delivery arrives (they come regularly, platform by platform).
 
   cd "/Users/urtepuodziunaite/Desktop/November 2026/EU_TPD_dashboard"
   ~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py x ~/Downloads/X_members_post_texts_translated.zip
+  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py facebook ~/Downloads/FB_EU_members_posts_texts_translated.zip
   --replace          the delivery is the complete set: it replaces every post (default: merged in by post_id)
   --check            only show what it would change (nothing is written)
   --from-step topics carry on from a step after a failure (the steps before it are kept as they are)
@@ -11,11 +13,17 @@ whose posts changed are updated, and the X card is redone. Run it whenever a new
 Steps (each one's output is in add_posts_runs/<time>_<platform>/<step>.log):
   merge      the delivery into 1_social_media/<platform>_posts_translated (1_social_media/own_posts.py): by post_id, new posts added,
              known posts updated (a delivery that lost a post's text keeps the old text), nothing deleted unless --replace
-  posts      the dashboard's post file (1_social_media/make_comment_post_files.py): every post counts, with its reactions and comments
+  posts      the dashboard's post files (1_social_media/make_comment_post_files.py, then make_post_files.py): every delivered post counts,
+             with its reactions and comments (own_post_platforms.lay_over)
   topics     what they post about (5_member_analysis/post_topics/post_topics.py), only for the MEPs whose posts changed: new posts
              join the topics they fit, only new topics are labelled (claude-opus-5-5 on ICA, free; embeddings local)
   dashboard  the dashboard rebuilt into hosting/site/, and MAIA's card files (member_cards.jsonl, platform_cards.jsonl)
-At the end it prints the deploy command and the MAIA load for the MEPs that changed.
+At the end it prints the deploy command and the MAIA load for the MEPs that changed (only the tables a post delivery changes).
+
+As a service later (like maia-ingest's: upload -> plan -> run -> go live): --check is the plan (what would change, nothing written),
+--yes runs it without asking, each step writes its log and stops the run on failure. What a cloud run needs besides this code: the
+project folder's merged post files and topic folders kept between runs (a bucket), the member list, and the ICA key from ICA_API_KEY
+(post_topics.py reads it when ~/.config/ica/api_key isn't there); the local embeddings run on CPU there (slower, still free).
 """
 from __future__ import annotations
 
@@ -37,6 +45,8 @@ from add_data import DEPLOY, MEP_LIST, PY, READ, SITE, SOCIAL, next_version, run
 RUNS = ROOT / "add_posts_runs"
 STEPS = ["merge", "posts", "topics", "dashboard"]
 TOPICS = ROOT / "5_member_analysis" / "post_topics" / "post_topics.py"
+# the maia-db tables a post delivery changes (counts, weekly activity, the member and platform cards, the posts' texts)
+MAIA_TABLES = "posts,platform_stats,weekly_activity,cards,platform_cards,platform_posts"
 
 
 def main():
@@ -52,7 +62,7 @@ def main():
     ap.add_argument("--yes", action="store_true")
     a = ap.parse_args()
     todo = STEPS[STEPS.index(a.from_step):]
-    changed = []
+    changed, reload = [], []   # MEPs whose post texts changed (topics) / whose posts changed at all, texts or counts (MAIA)
     if "merge" in todo:
         if not a.delivery:
             stop("give the delivery (zip or folder)")
@@ -61,7 +71,7 @@ def main():
         merged, report = own_posts.merge(own_posts.load(a.platform), new, a.replace)
         known = set(pd.read_csv(MEP_LIST, **READ)["mep_id"])
         unknown = own_posts.check_meps(new, known)
-        say(f"  {len(new):,} posts in the delivery, from {new['mep_id'].nunique()} MEPs ({new['user_name'].str.lower().nunique()} accounts)")
+        say(f"  {len(new):,} posts in the delivery, from {new['mep_id'].nunique()} MEPs ({new['source_url'].str.lower().nunique()} accounts)")
         say(f"  merged: {report['posts_before']:,} -> {report['posts_after']:,} posts | new {report['added']:,} | text changed "
             f"{report['text_changed']:,} | counts changed {report['counts_changed']:,}" + (" | REPLACES every earlier post" if a.replace else ""))
         say(f"  MEPs whose posts changed: {len(report['meps_changed'])} (topics redone for {len(report['meps_with_new_text'])})")
@@ -69,7 +79,7 @@ def main():
             say(f"  NOT in the member list (their posts are kept, but no card can show them): {unknown[:10]}")
         no_text = int((new["text_en"].str.strip() == "").sum())
         say(f"  posts without words to read (only links, mentions, emoji, or no text collected): {no_text:,} (counted, no topic)")
-        changed = report["meps_with_new_text"]
+        changed, reload = report["meps_with_new_text"], report["meps_changed"]
         if a.check:
             say("\n--check: nothing written.")
             return
@@ -89,10 +99,11 @@ def main():
     if "merge" in todo:
         own_posts.write(a.platform, merged, report, a.delivery, digest)
         (run_dir / "changed_meps.json").write_text(json.dumps(changed), encoding="utf-8")
+        (run_dir / "reload_meps.json").write_text(json.dumps(reload), encoding="utf-8")
         say(f"merge     {own_posts.merged_path(a.platform).relative_to(ROOT)}: {report['posts_after']:,} posts")
     if "posts" in todo:
-        minutes = run("posts", run_dir, ["python3", SOCIAL / "make_comment_post_files.py"])
-        say(f"posts     the dashboard's post file rebuilt ({minutes:.1f} min)")
+        minutes = sum(run("posts", run_dir, ["python3", SOCIAL / script]) for script in ("make_comment_post_files.py", "make_post_files.py"))
+        say(f"posts     the dashboard's post files rebuilt ({minutes:.1f} min)")
     if "topics" in todo:
         cmd = [PY, TOPICS, a.platform] + (["--recluster"] if a.recluster else [])
         if changed and not a.recluster:
@@ -109,9 +120,10 @@ def main():
     say("Put it live:")
     say(f'  cd "{ROOT}"')
     say("  " + DEPLOY.format(version=next_version()))
-    if changed:
-        say(f"MAIA (the {len(changed)} MEPs whose posts changed):")
-        say(f"  cd ../maia/maia-ingest && DATABASE_URL=... ../.venv/bin/python -m maia_ingest --members {','.join(changed)} --embed none")
+    if reload:   # every MEP whose posts changed, texts or only counts: their counts, cards and posts in MAIA are stale
+        say(f"MAIA (the {len(reload)} MEPs whose posts changed):")
+        say(f"  cd ../maia/maia-ingest && DATABASE_URL=... ../.venv/bin/python -m maia_ingest --members {','.join(reload)} --only {MAIA_TABLES} --embed none")
+        say("  then the vectors: ../.venv/bin/python -m maia_ingest.vectors plan   (prints the cost; texts already embedded come from the cache, free)")
 
 
 if __name__ == "__main__":

@@ -35,6 +35,9 @@ def account_key(url):
     if "profile.php" in v:
         return re.sub(r"^(https?://)?(www\.|m\.|web\.)?", "", v)
     v = re.sub(r"^(https?://)?(www\.|m\.|web\.|mobile\.)?", "", v.split("?")[0]).rstrip("/")
+    m = re.match(r"(?:[a-z]{2}\.)?linkedin\.com/(?:in|company)/([^/]+)", v)   # a page inside a LinkedIn profile -> the profile
+    if m:
+        return m.group(1)
     return v.rsplit("/", 1)[-1]
 
 

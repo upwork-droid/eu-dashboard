@@ -6,15 +6,15 @@
   "page_title": "EU TPD · MEP Social Map",
   "output_file": "eu_tpd_dashboard.html",
 
-  "period_start": "2026-01-01",
+  "period_start": "2025-10-01",
   "period_end": "",
-  "_period": "Posts from period_start on are counted. period_end empty = the latest post date in the files (or the build date when there are no posts yet).",
+  "_period": "Posts from period_start on are counted (1 Oct 2025 = every post collected: the earliest is Oct 2025). period_end empty = the latest post date in the files (or the build date when there are no posts yet). The own-post cards, topics and MAIA follow it (1_social_media/own_post_platforms.period).",
 
   "windows": [
-    { "label": "First 3 months", "from": "", "to": "" },
+    { "label": "First 3 months", "from": "2025-11-01", "to": "2026-01-31" },
     { "label": "Last 3 months", "from": "", "to": "" }
   ],
-  "_windows": "The two periods compared on the Top MEPs page and in the Data export. Empty dates = the first 91 days / the last 91 days of the period.",
+  "_windows": "The two periods compared on the Top MEPs page and in the Data export. Empty dates = the first 91 days / the last 91 days of the period. First window from 1 Nov 2025: Facebook, X and TikTok start in Nov, Instagram, LinkedIn and YouTube in (part of) Oct, so Nov–Jan compares every platform over the same full months.",
 
   "meps_sheet": "1_social_media/All_MEPs/EU_Parliament_all_MEPs_enriched.csv",
   "posts": {

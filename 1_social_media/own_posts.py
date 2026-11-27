@@ -1,6 +1,7 @@
 """The MEPs' own posts (their text, translated), one merged file per platform, kept up to date delivery by delivery.
 
   python3 own_posts.py x ~/Downloads/X_members_post_texts_translated.zip            # merge a delivery (zip or folder)
+  python3 own_posts.py facebook ~/Downloads/FB_EU_members_posts_texts_translated.zip
   python3 own_posts.py x <zip> --replace                                            # the delivery is complete: it replaces all
   python3 own_posts.py x <zip> --check                                              # what would change; nothing written
 (scripts/add_posts.py runs this and everything after it: post counts, topics, dashboard.)
@@ -12,7 +13,8 @@ Merge by post_id: a new post is added; a known post takes the delivery's counts 
 a delivery without the text (post_text_status 'missing') never wipes a text collected before. Posts are never deleted, unless
 --replace says the delivery is the complete set. The posts keep every row, also those with no text (they count as posts on the
 dashboard); text_en is empty when the post has no words to translate (only links, mentions or emoji).
-A new platform = one entry in PLATFORMS: where its merged file lives and how its delivery's columns map.
+A new platform = one entry in own_post_platforms.PLATFORMS (the one list every step reads): where its merged file lives and how
+its delivery's columns map.
 """
 from __future__ import annotations
 
@@ -30,28 +32,24 @@ from pathlib import Path
 import pandas as pd
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from own_post_platforms import PLATFORMS, merged_path as _merged_path  # noqa: E402  (the one list of own-post platforms)
+
 READ = dict(dtype=str, keep_default_na=False, encoding="utf-8-sig")
 COLUMNS = ["mep_id", "full_name", "user_name", "source_url", "post_id", "post_created_at_utc", "post_url", "text_original", "text_en",
-           "text_status", "reactions_total", "comments_total", "views_total", "collected_at_utc", "Fit in period", "delivery"]
-# platform -> its folder, and the delivery's column for each merged column (missing = empty)
-PLATFORMS = {
-    "x": {"folder": HERE / "X_posts_translated", "map": {
-        "mep_id": "mep_id", "full_name": "mep_profile_name", "user_name": "user_name", "source_url": "source_url", "post_id": "post_id",
-        "post_created_at_utc": "post_created_at_utc", "post_url": "post_url", "text_original": "text", "text_en": "translated_comment",
-        "text_status": "post_text_status", "reactions_total": "reactions_total", "comments_total": "count_of_comments",
-        "views_total": "count_of_views", "collected_at_utc": "post_text_collected_at_utc", "Fit in period": "Fit in period"}},
-}
+           "text_status", "reactions_total", "comments_total", "shares_total", "views_total", "collected_at_utc", "Fit in period", "delivery"]
+COUNTS = ["reactions_total", "comments_total", "shares_total", "views_total"]
 WORDLESS = re.compile(r"https?://\S+|@\w+|#\w+|[^\w]", re.U)   # what is left of a post without links, mentions, tags and symbols
 
 
 def merged_path(platform):
-    return PLATFORMS[platform]["folder"] / f"{platform}_posts_translated.csv"
+    return Path(_merged_path(platform))
 
 
 def load(platform):
     """The merged posts (empty when there are none yet)."""
     path = merged_path(platform)
-    return pd.read_csv(path, **READ) if path.exists() else pd.DataFrame(columns=COLUMNS)
+    return pd.read_csv(path, **READ).reindex(columns=COLUMNS, fill_value="") if path.exists() else pd.DataFrame(columns=COLUMNS)
 
 
 def has_words(text):
@@ -78,7 +76,7 @@ def read_delivery(platform, path):
     missing = [src for src in ("mep_id", "post_id", "text", "translated_comment") if src in cols.values() and src not in raw.columns]
     if missing:
         raise SystemExit(f"the delivery has no column(s) {missing}: is it the {platform} post export?")
-    out = pd.DataFrame({dst: raw[src] if src in raw.columns else "" for dst, src in cols.items()})
+    out = pd.DataFrame({dst: raw[cols[dst]] if cols.get(dst) in raw.columns else "" for dst in COLUMNS if dst != "delivery"})
     out["text_original"] = out["text_original"].map(lambda t: unicodedata.normalize("NFC", t))
     out["text_en"] = [en if en.strip() else "" for en in out["text_en"]]
     out.loc[[not has_words(o) and not has_words(e) for o, e in zip(out["text_original"], out["text_en"])], "text_en"] = ""
@@ -111,7 +109,7 @@ def merge(old, new, replace=False):
     text_changed = set(new.loc[fresh, "mep_id"])
     diff = (upd["text_en"] != old.loc[known, "text_en"]) | (upd["text_original"] != old.loc[known, "text_original"])
     text_changed |= set(upd.loc[diff, "mep_id"])
-    counts_changed = (upd[["reactions_total", "comments_total", "views_total"]] != old.loc[known, ["reactions_total", "comments_total", "views_total"]]).any(axis=1)
+    counts_changed = (upd[COUNTS] != old.loc[known, COUNTS]).any(axis=1)
     merged = pd.concat([old.drop(index=known), upd, new.loc[fresh]])[COLUMNS].reset_index(drop=True)
     merged = merged.sort_values(["mep_id", "post_created_at_utc", "post_id"])
     report = {"posts_before": len(old), "posts_after": len(merged), "added": len(fresh), "text_changed": int(diff.sum()),
@@ -126,7 +124,7 @@ def check_meps(frame, known_ids):
 
 
 def write(platform, merged, report, source, digest):
-    folder = PLATFORMS[platform]["folder"]
+    folder = merged_path(platform).parent
     folder.mkdir(parents=True, exist_ok=True)
     tmp = merged_path(platform).with_suffix(".tmp")
     merged.to_csv(tmp, index=False, encoding="utf-8")

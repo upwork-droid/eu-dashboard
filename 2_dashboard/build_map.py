@@ -43,6 +43,8 @@ def norm(u):
         m = re.search(r'id=(\d+)', u)
         return 'fbid:' + m.group(1) if m else u
     u = unquote(u).replace('://youtube.com', '://www.youtube.com').split('?')[0].split('#')[0].rstrip('/')
+    m = re.match(r'(https://www\.linkedin\.com/(?:in|company)/[^/]+)', u)   # a page inside a LinkedIn profile (/overlay/…, /detail/…) -> the profile
+    if m: u = m.group(1)
     for suffix in ('/videos', '/featured', '/streams', '/shorts', '/about', '/podcasts', '/playlists'):   # YouTube channel sub-pages
         if u.endswith(suffix): u = u[:-len(suffix)]
     return u
@@ -489,8 +491,9 @@ if os.path.exists(LA):
         me = bare(p['n'])   # the MEP's own replies on their posts are left out of the lists
         roles = {x[0]: x[1] for x in a['top'] + a['cmt'] if x[1]}   # commenters often come without a headline: borrow it from the same name
         who = lambda x: [x[0], (x[1] or roles.get(x[0], '')), x[2], x[3], x[4], x[5], x[6], x[7], m(x[0])]
-        # everything the processed LinkedIn file holds, condensed (the card's "LinkedIn: who engages" section)
-        p['la'] = {'n': a['posts'], 'r': a['reactions'], 'c': a['comments'], 'pe': a['people'], 'og': a['orgs'], 'pd': a['post_dates'],
+        # everything the processed LinkedIn file holds, condensed (the card's "LinkedIn: who engages" section). Posts and reactions:
+        # the dashboard's own counts (its LinkedIn export and the engager collection differ by a few posts), as the own-post cards
+        p['la'] = {'n': p['lip'], 'r': p['lir'], 'c': a['comments'], 'pe': a['people'], 'og': a['orgs'], 'pd': a['post_dates'],
                    'fe': a['fetched'], 'at': a['analysed_at'], 'mo': a['model'], 'rt': a['rtypes'], 'cap': a['capped'],
                    'tp': [[t[0], t[1], t[2], t[3]] for t in a['topics']], 'ua': a['unassigned'],
                    'tpo': [[x[0], (x[1] or ''), x[2], x[3], x[4], x[5]] for x in a['toppost'][:5]],
@@ -519,19 +522,24 @@ if os.path.exists(LA):
     print('LinkedIn audience:', LA_N, 'MEPs |', len(acc), 'accounts in the summary | not matched to an MEP:', sorted(set(acc) - used) or 'none')
 for p in people: p.pop('_lik', None)
 
-# what they post about on X (5_member_analysis/post_topics/post_topics.py, from the MEPs' own posts): the X card, the LinkedIn card's
-# shape without the engagers (the X posts come without who reacted): topics, most-reacted posts, posts that mention tobacco
-XA = path(CFG.get('x_post_topics') or '5_member_analysis/post_topics/x/x_post_topics.json')
-XA_N = 0
-if os.path.exists(XA):
-    xmeps = json.load(open(XA, encoding='utf-8'))['meps']
+# what they post about on each platform with own-post deliveries (1_social_media/own_post_platforms.py: X, Facebook; topics by
+# 5_member_analysis/post_topics/post_topics.py): the platform's card ('xa', 'fa', …), the LinkedIn card's shape without the engagers
+# (the posts come without who reacted): topics, most-reacted posts, posts that mention tobacco
+import sys; sys.path.insert(0, os.path.join(SRC, '1_social_media'))
+from own_post_platforms import PLATFORMS as OWN_POSTS, topics_path
+for plat, e in OWN_POSTS.items():
+    f = path(CFG.get(f'{plat}_post_topics') or os.path.relpath(topics_path(SRC, plat), SRC))
+    if not os.path.exists(f): continue
+    pmeps, n = json.load(open(f, encoding='utf-8'))['meps'], 0
     for p in people:
-        a = xmeps.get(str(p['mep'])) if p['mep'] else None
+        a = pmeps.get(str(p['mep'])) if p['mep'] else None
         if not a: continue
-        p['xa'] = {'n': a['n'], 'w': a['w'], 'r': a['r'], 'c': a['c'], 'v': a['v'], 'pd': a['pd'], 'tp': a['tp'], 'ua': a['ua'],
-                   'tpo': a['tpo'], 'tob': a['tob'], 'mo': a.get('model'), 'at': (a.get('updated') or '')[:10], 'acc': a.get('account')}
-        XA_N += 1
-    print('X posts card:', XA_N, 'MEPs |', len(xmeps), 'MEPs in the topics file | not matched:', sorted(set(xmeps) - {str(p['mep']) for p in people})[:5] or 'none')
+        # posts and reactions: the dashboard's own counts (its post file also has export posts a delivery lacks), so the card never
+        # disagrees with the map; topics, words and comments from the delivered posts
+        p[e['card']] = {'n': p[e['dash'] + 'p'], 'w': a['w'], 'r': p[e['dash'] + 'r'], 'c': a['c'], 'v': a['v'], 'pd': a['pd'], 'tp': a['tp'], 'ua': a['ua'],
+                        'tpo': a['tpo'], 'tob': a['tob'], 'mo': a.get('model'), 'at': (a.get('updated') or '')[:10], 'acc': a.get('account')}
+        n += 1
+    print(f"{e['name']} posts card:", n, 'MEPs |', len(pmeps), 'MEPs in the topics file | not matched:', sorted(set(pmeps) - {str(p['mep']) for p in people})[:5] or 'none')
 
 
 # ---------------------------------------------------------------- checks
@@ -599,7 +607,8 @@ used = {p['party'] for p in people}
 META = {'groups': [{'name': g[0], 'short': g[1], 'col': g[2]} for g in GROUPS] + [{'name': x, 'short': x, 'col': '--ink-3'} for x in sorted(used - {g[0] for g in GROUPS}) if x],
         'keyLevels': CFG.get('key_ring_levels') or ['EP Bureau', 'Group leadership'], 'levels': LEVELS, 'comm': COMM,
         'noReact': [k for k, _ in PLAT if HAVE[k] and not any(v for _, _, v in POSTS[k])],
-        'tbVotes': TBVOTES, 'screen': SCREEN}   # platforms whose post file has no reactions (X, TikTok: from the comment data)
+        'tbVotes': TBVOTES, 'screen': SCREEN,
+        'ownPosts': [{'k': e['card'], 'name': e['name'], 'u': e['dash'] + 'u', 'note': e['note']} for e in OWN_POSTS.values()]}   # platforms whose post file has no reactions (X, TikTok: from the comment data)
 WINJ = {'pre': [d.isoformat() for d in PRE], 'rec': [d.isoformat() for d in REC], 'labels': WLABELS}
 tpl0 = open(os.path.join(HERE, 'template', 'head.html'), encoding='utf-8').read() + open(os.path.join(HERE, 'template', 'tail.html'), encoding='utf-8').read()
 for k in ('brand', 'kicker', 'page_title'): tpl0 = tpl0.replace('{{' + k + '}}', CFG.get(k) or '')

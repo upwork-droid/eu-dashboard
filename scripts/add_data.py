@@ -110,6 +110,9 @@ def handle(value):
     v = str(value).strip().casefold().rstrip("/")
     if "profile.php" in v:
         return v.rsplit("/", 1)[-1]
+    m = re.match(r"(?:[a-z]{2}\.)?linkedin\.com/(?:in|company)/([^/]+)", url_key(v))   # a page inside a LinkedIn profile -> the profile
+    if m:
+        return m.group(1)
     return url_key(v).rsplit("/", 1)[-1]
 
 

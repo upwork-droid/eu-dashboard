@@ -1,7 +1,7 @@
-"""Export the MEPs' platform cards (their own posts and audience, per platform: LinkedIn, X) for MAIA, beside the member
+"""Export the MEPs' platform cards (their own posts and audience, per platform: LinkedIn, X, Facebook) for MAIA, beside the member
 cards: what the dashboard shows, written as points in plain English, nothing re-derived and no AI calls.
 
-Reads   output/people.json (written by build_map.py; LinkedIn = each MEP's 'la', X = 'xa')
+Reads   output/people.json (written by build_map.py; LinkedIn = each MEP's 'la', X = 'xa', Facebook = 'fa': own_post_platforms.py)
 Writes  output/chroma/platform_cards.jsonl   one line per record: {"id", "document", "metadata"} (as member_cards.jsonl)
         output/chroma/platform_cards.csv     the same records as a table (for reading / checking)
 
@@ -10,14 +10,16 @@ One record per MEP, platform and kind of point; metadata.category is one of:
   who_engages   who reacts and comments: by role, by industry, organisations, the people who engage most (named, as on the dashboard)
   tobacco       tobacco-industry / tobacco-control engagers and their own posts mentioning tobacco or nicotine (or that none were found)
   top_posts     their most-engaged posts
-Ids are '<mep_id>-<platform>-<category>', so they stay the same when the people list changes. A new platform = one
-function in POINTS. Metadata values are flat (str / int / float / bool), as for the member cards.
+Ids are '<mep_id>-<platform>-<category>', so they stay the same when the people list changes. A new platform
+with own-post deliveries = one entry in 1_social_media/own_post_platforms.py. Metadata values are flat (str / int / float / bool), as for the member cards.
 
 Run:  python3 export_platform_cards.py      (scripts/refresh.py and scripts/add_data.py run it in their dashboard step)
 """
-import csv, json, os
+import csv, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), '1_social_media'))
+from own_post_platforms import PLATFORMS as OWN_POSTS  # noqa: E402  (the one list of own-post platforms)
 OUT = os.path.join(HERE, 'output', 'chroma')
 
 
@@ -77,30 +79,35 @@ def linkedin_points(p):
     return points, figures
 
 
-def x_points(p):
-    """people.json 'xa' (5_member_analysis/post_topics: their own X posts) -> [(category, text)]: LinkedIn's kinds without engagers."""
-    xa, name = p['xa'], p.get('n', '')
-    points = []
-    if xa.get('tp'):
-        points.append(('posts_about', f"What {name} posts about on X ({xa.get('w', '?')} posts with text, of {xa.get('n', '?')}): "
-                       + '; '.join(f"{t[0]} ({pct(t[1])} of posts): {t[3] or ''}".rstrip(': ') for t in xa['tp'][:6])))
-    tposts = (xa.get('tob') or {}).get('posts') or []
-    if tposts:
-        points.append(('tobacco', f"Tobacco on {name}'s X: {len(tposts)} of their own posts mention tobacco or nicotine (word match; some only "
-                       f"in passing): " + ' | '.join(str(x[2])[:200] for x in tposts[:3])))
-    else:
-        points.append(('tobacco', f"Tobacco on {name}'s X: none of their {xa.get('n', '?')} posts mention tobacco or nicotine."))
-    best = [t for t in xa.get('tpo') or [] if t and len(t) > 1 and t[1]]
-    if best:
-        points.append(('top_posts', f"{name}'s most-reacted X posts: " + ' | '.join(f"{t[0]} ({t[2]} reactions): {str(t[1])[:240]}" for t in best[:5])))
-    figures = {'posts': xa.get('n'), 'reactions': xa.get('r'), 'comments': xa.get('c'), 'views': xa.get('v'), 'post_dates': xa.get('pd'),
-               'account': xa.get('acc') or p.get('xu')}
-    return points, figures
+def own_points(platform):
+    """people.json's card of a platform with own-post deliveries ('xa', 'fa': 5_member_analysis/post_topics, their own posts) ->
+    [(category, text)]: LinkedIn's kinds without engagers."""
+    e = OWN_POSTS[platform]
+    def write(p):
+        xa, name, pn = p[e['card']], p.get('n', ''), e['name']
+        points = []
+        if xa.get('tp'):
+            points.append(('posts_about', f"What {name} posts about on {pn} ({xa.get('w', '?')} posts with text, of {xa.get('n', '?')}): "
+                           + '; '.join(f"{t[0]} ({pct(t[1])} of posts): {t[3] or ''}".rstrip(': ') for t in xa['tp'][:6])))
+        tposts = (xa.get('tob') or {}).get('posts') or []
+        if tposts:
+            points.append(('tobacco', f"Tobacco on {name}'s {pn}: {len(tposts)} of their own posts mention tobacco or nicotine (word match; "
+                           f"some only in passing): " + ' | '.join(str(x[2])[:200] for x in tposts[:3])))
+        else:
+            points.append(('tobacco', f"Tobacco on {name}'s {pn}: none of their {xa.get('n', '?')} posts mention tobacco or nicotine."))
+        best = [t for t in xa.get('tpo') or [] if t and len(t) > 1 and t[1]]
+        if best:
+            points.append(('top_posts', f"{name}'s most-reacted {pn} posts: " + ' | '.join(f"{t[0]} ({t[2]} reactions): {str(t[1])[:240]}" for t in best[:5])))
+        figures = {'posts': xa.get('n'), 'reactions': xa.get('r'), 'comments': xa.get('c'), 'views': xa.get('v') if 'views_total' in e['map'] else None,
+                   'post_dates': xa.get('pd'), 'account': xa.get('acc') or p.get(e['dash'] + 'u')}
+        return points, figures
+    return write
 
 
-# platform -> (its key in people.json, the function that writes its points)
-POINTS = {'linkedin': ('la', linkedin_points), 'x': ('xa', x_points)}
-NAMES = {'linkedin': 'LinkedIn', 'x': 'X'}
+# platform -> (its key in people.json, the function that writes its points): LinkedIn (engagers), then every platform with own-post
+# deliveries (1_social_media/own_post_platforms.py)
+POINTS = {'linkedin': ('la', linkedin_points), **{k: (e['card'], own_points(k)) for k, e in OWN_POSTS.items()}}
+NAMES = {'linkedin': 'LinkedIn', **{k: e['name'] for k, e in OWN_POSTS.items()}}
 
 
 def main():

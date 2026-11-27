@@ -1144,26 +1144,27 @@ function liaHTML(p) {
       </ul></details>
   </section>`;
 }
-// X: what they post about (p.xa, from 5_member_analysis/post_topics: their own posts). The LinkedIn card's layout, without engagers
-function xaHTML(p) {
-  const L = p.xa; if (!L) return "";
+// What they post about on a platform with own-post deliveries (META.ownPosts, from 1_social_media/own_post_platforms.py: X -> p.xa,
+// Facebook -> p.fa; topics from 5_member_analysis/post_topics). The LinkedIn card's layout, without engagers
+function ownPostsHTML(p, P) {
+  const L = p[P.k]; if (!L) return "";
   const dY = s => s ? dfmtY(new Date(s + "T00:00:00Z")) : "";
   const pct = v => v == null ? "–" : (Math.round(v * 10) / 10) + "%";
   const bars = rows => { const mx = Math.max(...rows.map(r => r[1] || 0), 1);
     return `<ul class="liabars">${rows.map(r => `<li><div class="t"><span>${esc(r[0])}</span><b>${pct(r[1])}</b></div><div class="b"><i style="width:${Math.max(2, (r[1] || 0) / mx * 100)}%"></i></div>${r[3] ? `<div class="d">${esc(r[3])}${r[2] != null ? ` <span>(${fmt(r[2])} posts)</span>` : ""}</div>` : ""}</li>`).join("")}</ul>`; };
   const sec = (h, inner, sub) => inner ? `<div class="liasec"><h4>${h}</h4>${sub ? `<p class="note">${sub}</p>` : ""}${inner}</div>` : "";
   const T = (L.tob || {}).posts || [];
-  const tob = T.length ? `<details class="liadet"><summary>Their own posts that mention tobacco or nicotine (${T.length})</summary><ol class="liaposts">${T.map(x => `<li><div class="m">${esc((x[1] || []).join(", "))}</div><p>${esc(x[2])}</p>${x[0] ? `<a href="${esc(x[0])}" target="_blank" rel="noopener">Open on X ↗</a>` : ""}</li>`).join("")}</ol><p class="note">Found by word match in the post text (original and English); some only mention tobacco in passing.</p></details>`
-    : `<p class="note liatobnone">None of their X posts mention tobacco or nicotine.</p>`;
+  const tob = T.length ? `<details class="liadet"><summary>Their own posts that mention tobacco or nicotine (${T.length})</summary><ol class="liaposts">${T.map(x => `<li><div class="m">${esc((x[1] || []).join(", "))}</div><p>${esc(x[2])}</p>${x[0] ? `<a href="${esc(x[0])}" target="_blank" rel="noopener">Open on ${esc(P.name)} ↗</a>` : ""}</li>`).join("")}</ol><p class="note">Found by word match in the post text (original and English); some only mention tobacco in passing.</p></details>`
+    : `<p class="note liatobnone">None of their ${esc(P.name)} posts mention tobacco or nicotine.</p>`;
   return `<section class="lia">
     <p class="liasum"><b>${fmt(L.n)}</b> posts${L.pd ? ` (${dY(L.pd[0])} – ${dY(L.pd[1])})` : ""} · <b>${fmt(L.r)}</b> reactions · <b>${fmt(L.c)}</b> comments${L.v ? ` · <b>${fmt(L.v)}</b> views` : ""}.</p>
     <div class="liatobwrap">${tob}</div>
     <div class="liacols">${sec("What they post about", bars(L.tp || []), `${fmt(L.w)} of the ${fmt(L.n)} posts have words to read (the rest are only links, mentions or emoji)${L.ua ? `; ${fmt(L.ua)} not placed in a topic` : ""}.`)}
-    ${(L.tpo || []).length ? `<details class="liadet" open><summary>Most-reacted posts (${L.tpo.length})</summary><ol class="liaposts">${L.tpo.map(x => `<li><div class="m">${esc(dY(x[0]))} · ${fmt(x[2] || 0)} reactions · ${fmt(x[3] || 0)} comments</div><p>${esc(x[1])}</p>${x[4] ? `<a href="${esc(x[4])}" target="_blank" rel="noopener">Open on X ↗</a>` : ""}</li>`).join("")}</ol></details>` : ""}
+    ${(L.tpo || []).length ? `<details class="liadet" open><summary>Most-reacted posts (${L.tpo.length})</summary><ol class="liaposts">${L.tpo.map(x => `<li><div class="m">${esc(dY(x[0]))} · ${fmt(x[2] || 0)} reactions · ${fmt(x[3] || 0)} comments</div><p>${esc(x[1])}</p>${x[4] ? `<a href="${esc(x[4])}" target="_blank" rel="noopener">Open on ${esc(P.name)} ↗</a>` : ""}</li>`).join("")}</ol></details>` : ""}
     </div>
     <details class="liadet"><summary>How this was made</summary><ul class="lialim">
-      <li>Their own X posts, translated to English. Topics: the posts grouped by meaning, then named by AI${L.mo ? ` (${esc(L.mo)})` : ""}${L.at ? `, last updated ${esc(dY(L.at))}` : ""}; a share is of the posts with words. New posts join the topics they fit, so topics stay comparable between updates.</li>
-      <li>X gives no list of who reacted, so there is no "who engages" section as on LinkedIn.</li></ul></details>
+      <li>Their own ${esc(P.name)} posts, translated to English. Topics: the posts grouped by meaning, then named by AI${L.mo ? ` (${esc(L.mo)})` : ""}${L.at ? `, last updated ${esc(dY(L.at))}` : ""}; a share is of the posts with words. New posts join the topics they fit, so topics stay comparable between updates.</li>
+      ${P.note ? `<li>${esc(P.note)}</li>` : ""}</ul></details>
   </section>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest(".liamep[data-pid]"); if (!b) return; e.preventDefault();
@@ -2013,8 +2014,8 @@ function drawTbDetail() {
       ${evSoc.length ? sub("Tobacco mentions in their own posts", ["Facebook", "Instagram", "X", "YouTube", "Other"].map(k => sub(k, list(evSoc.filter(e => plat(e) === k)))).join("")) : ""}</section>
     <section class="tbbig"><h3 class="tbch">LinkedIn: who engages</h3>
       ${p.la ? liaHTML(p) : `<p class="note">No LinkedIn engagement data for this MEP${p.liu ? " yet" : " (no LinkedIn account listed)"}: it covers ${PEOPLE.filter(q => q.la).length} MEPs.</p>`}</section>
-    <section class="tbbig"><h3 class="tbch">X: what they post about</h3>
-      ${p.xa ? xaHTML(p) : `<p class="note">No X posts for this MEP${p.xu ? " yet" : " (no X account listed)"}: it covers ${PEOPLE.filter(q => q.xa).length} MEPs.</p>`}</section>
+    ${(META.ownPosts || []).map(P => `<section class="tbbig"><h3 class="tbch">${esc(P.name)}: what they post about</h3>
+      ${p[P.k] ? ownPostsHTML(p, P) : `<p class="note">No ${esc(P.name)} posts for this MEP${p[P.u] ? " yet" : ` (no ${esc(P.name)} account listed)`}: it covers ${PEOPLE.filter(q => q[P.k]).length} MEPs.</p>`}</section>`).join("")}
     <section class="tbbig"><h3 class="tbch">Found from public search</h3>
       ${evPub.length || said || p.web ? "" : `<p class="note">${p.srch ? "Screened: no scored tobacco ties or positions in the current term." : "Not screened: the public-record search covered 374 MEPs (12 countries × 7 committees)."}</p>`}
       ${sub("Declarations of interests", list(evPub.filter(e => grp(e) === "decl")))}

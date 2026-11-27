@@ -5,6 +5,7 @@ Run:  python3 make_post_files.py        (from anywhere; re-run whenever the expo
 Reads   Committiees_enriched/aggregate_analysis_2026-10-14/{facebook,instagram,linkedin}_posts_combined.csv
         YouTube/youtube_video_inventory.csv  (copy of October 2026/EU_MEPs_YT/youtube_video_inventory.csv)
 Run make_comment_post_files.py first: it writes the X and TikTok post files and the newer Instagram like counts used below.
+The MEPs' own post deliveries (own_post_platforms.py, own_posts.py) are laid over the files written here (Facebook now).
 
 Writes  all_fb_profiles_posts.csv, all_ig_profiles_posts.csv, all_linkedin_profiles_posts.csv, all_profiles_yt_videos.csv   (next to this script)
 
@@ -56,6 +57,11 @@ if os.path.exists(LK):
     with open(out, 'w', encoding='utf-8', newline='') as f:
         w = csv.DictWriter(f, cols); w.writeheader(); w.writerows(rows)
     print(f'all_ig_profiles_posts.csv: {n:,} posts updated with a newer (higher) like count')
+
+# The MEPs' own post deliveries (own_post_platforms.py: Facebook): every post they made, laid over the export's posts (it has only
+# some of them), with the delivery's counts
+from own_post_platforms import lay_over_files
+lay_over_files(set(PLATFORMS))
 
 # Accounts added later (scripts/add_data.py): their posts replace the export's rows of the same account (1_social_media/added_data.py)
 from added_data import apply_posts
