@@ -361,6 +361,15 @@ for r in rows:
 
 BY_ID = {str(p['mep']): i for i, p in enumerate(people) if p['mep']}
 
+# gender from the European Parliament's open data (1_social_media/mep_gender.py), where the member sheet has none (it was empty
+# for all 719 MEPs, 30 Nov 2026); the sheet's own value always wins. Read by MAIA (members.gender), not shown on the page
+_gender = 0
+for r in read_table(path('1_social_media/mep_gender.csv')):
+    i = BY_ID.get(str(num(col(r, 'mep id', 'id')) or ''))
+    if i is not None and not people[i]['gender'] and text(col(r, 'gender')):
+        people[i]['gender'] = text(col(r, 'gender')); _gender += 1
+print('gender from the EP open data:', _gender)
+
 # researched bios (optional): fill the background of MEPs with no CV on the EP site, with the sources used
 _bios = 0
 for r in read_table(path(CFG.get('bios_sheet') or '')):
@@ -608,7 +617,7 @@ META = {'groups': [{'name': g[0], 'short': g[1], 'col': g[2]} for g in GROUPS] +
         'keyLevels': CFG.get('key_ring_levels') or ['EP Bureau', 'Group leadership'], 'levels': LEVELS, 'comm': COMM,
         'noReact': [k for k, _ in PLAT if HAVE[k] and not any(v for _, _, v in POSTS[k])],
         'tbVotes': TBVOTES, 'screen': SCREEN,
-        'ownPosts': [{'k': e['card'], 'name': e['name'], 'u': e['dash'] + 'u', 'note': e['note']} for e in OWN_POSTS.values()]}   # platforms whose post file has no reactions (X, TikTok: from the comment data)
+        'ownPosts': [{'k': e['card'], 'name': e['name'], 'd': e['dash'], 'u': e['dash'] + 'u', 'note': e['note']} for e in OWN_POSTS.values()]}   # platforms whose post file has no reactions (X, TikTok: from the comment data)
 WINJ = {'pre': [d.isoformat() for d in PRE], 'rec': [d.isoformat() for d in REC], 'labels': WLABELS}
 tpl0 = open(os.path.join(HERE, 'template', 'head.html'), encoding='utf-8').read() + open(os.path.join(HERE, 'template', 'tail.html'), encoding='utf-8').read()
 for k in ('brand', 'kicker', 'page_title'): tpl0 = tpl0.replace('{{' + k + '}}', CFG.get(k) or '')

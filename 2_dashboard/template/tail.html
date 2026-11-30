@@ -47,8 +47,8 @@ g.faded .keyring { display: none; }
 #tHist rect.out { fill: var(--line); }
 #tFill { background: var(--ink); }
 .tmonths { position: relative; height: 14px; font: 11.5px var(--f-mono); color: var(--ink-3); }
-.tmonths span { position: absolute; transform: translateX(-50%); }
-.tmonths span:first-child { transform: none; }
+.tmonths span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.tmonths span.l { transform: none; } .tmonths span.r { transform: translateX(-100%); }
 .seg button:focus-visible { outline-offset: -3px; }
 .spark { width: 100%; height: 46px; display: block; }
 .spark .out { opacity: .28; }
@@ -188,6 +188,16 @@ dl.bg dd { margin: 0; color: var(--ink); }
 .tbq td { text-align: center; } .tbq td.party { text-align: left; }
 .tbbig { margin-top: 18px; padding-top: 12px; border-top: 2px solid var(--ink-3); display: grid; gap: 4px; }
 .tbch { margin: 0 0 2px; font: 800 18px var(--f-display); }
+/* a platform's card (LinkedIn, X, Facebook …): its mark and its colour (the map's, the legend's), so the cards are told apart at a glance */
+.tbbig.plat { border-top-color: var(--pc); }
+.tbbig.plat .tbch { display: flex; align-items: center; gap: 9px; }
+.plogo { flex: 0 0 auto; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--pc); color: #fff; }
+.plogo svg { width: 16px; height: 16px; display: block; }
+/* the platforms' own brand colours on their marks (the cards' rules and bars keep the dashboard's platform colours: in brand colours
+   X and TikTok are both black, and the map, legend and timeline couldn't tell them apart) */
+.plogo.fb { background: #0866FF; } .plogo.li { background: #0A66C2; } .plogo.yt { background: #FF0000; }
+.plogo.x, .plogo.tt { background: #000; box-shadow: 0 0 0 1px var(--line); }   /* (the outline: black on the dark theme) */
+.plogo.ig { background: radial-gradient(circle at 30% 107%, #FDF497 0%, #FDF497 5%, #FD5949 45%, #D6249F 60%, #285AEB 90%); }
 .tbscr { display: grid; gap: 4px; font-size: 14.5px; line-height: 1.45; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .tbscr .lbl { margin-right: 4px; }
 .tbvote { border-left: 3px solid var(--line); padding: 2px 0 4px 10px; display: grid; gap: 4px; font-size: 14.5px; }
@@ -751,21 +761,43 @@ function drawHist() {
   histG.select(".b-fb").attr("x", x).attr("width", bw - 2).attr("y", d => 44 - ys(sum(d))).attr("height", d => h(d, "fb"));
 }
 drawHist();
-(function drawMonths() {   // a label at each month start (every 2nd or 3rd month over long periods; the year at each January)
+function drawMonths() {
+  // a label at the start of every month, or of every 2nd, 3rd, 4th or 6th: the first spacing whose labels, as laid out, don't touch
+  // (by month count alone, 13 months in the narrow sidebar ran together: "OctNov", "DecJan ’26Feb", 30 Nov 2026). The year goes on
+  // the first label of each year, so it stays when January is skipped; the labels at the ends stay inside the strip
   const months = document.getElementById("tMonths"), d0 = new Date(T0), d1 = new Date(LAST);
-  const n = (d1.getUTCFullYear() - d0.getUTCFullYear()) * 12 + d1.getUTCMonth() - d0.getUTCMonth(), step = n > 28 ? 3 : n > 14 ? 2 : 1;
-  for (let m = d0.getUTCDate() === 1 ? 0 : 1; m <= n; m += step) {
-    const d = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + m, 1)), wk = (d - T0) / 864e5 / 7;
-    if (wk > NW - 0.5) break;
-    months.insertAdjacentHTML("beforeend", `<span style="left:${(wk + 0.5) / NW * 100}%">${MON[d.getUTCMonth()]}${d.getUTCMonth() === 0 && m ? " ’" + String(d.getUTCFullYear()).slice(2) : ""}</span>`);
-  }
-})();
+  const n = (d1.getUTCFullYear() - d0.getUTCFullYear()) * 12 + d1.getUTCMonth() - d0.getUTCMonth();
+  const lay = step => {
+    months.textContent = "";
+    let lastYear = null;
+    for (let m = d0.getUTCDate() === 1 ? 0 : 1; m <= n; m += step) {
+      const d = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + m, 1)), wk = (d - T0) / 864e5 / 7;
+      if (wk > NW - 0.5) break;
+      const y = d.getUTCFullYear();
+      months.insertAdjacentHTML("beforeend", `<span style="left:${(wk + 0.5) / NW * 100}%">${MON[d.getUTCMonth()]}${y !== lastYear ? " ’" + String(y).slice(2) : ""}</span>`);
+      lastYear = y;
+    }
+    const box = months.getBoundingClientRect(), spans = [...months.children];
+    for (const sp of spans) {   // the ends inside the strip
+      const r = sp.getBoundingClientRect();
+      if (r.left < box.left) sp.classList.add("l"); else if (r.right > box.right) sp.classList.add("r");
+    }
+    const rs = spans.map(sp => sp.getBoundingClientRect());
+    return rs.every((r, i) => i === 0 || r.left >= rs[i - 1].right + 8);   // 8 px between labels
+  };
+  if (!months.clientWidth) { lay(3); return; }   // not laid out (hidden): redrawn when it gets a width
+  [1, 2, 3, 4, 6].find(lay) || lay(12);
+}
+drawMonths();
+let monthsW = 0;   // the sidebar changes width with the window: the labels are laid out again
+new ResizeObserver(() => { const w = document.getElementById("tMonths").clientWidth; if (w && w !== monthsW) { monthsW = w; drawMonths(); } })
+  .observe(document.getElementById("tMonths"));
 function syncTimeline(from) {
   let a = +tLo.value, b = +tHi.value;
   if (a > b) { if (from === tLo) tLo.value = a = b; else tHi.value = b = a; }
   state.t = [a, b];
   const f = document.getElementById("tFill"); f.style.left = (a / (NW - 1) * 100) + "%"; f.style.width = ((b - a) / (NW - 1) * 100) + "%";
-  document.getElementById("tVals").textContent = `${dfmt(weekStart(a))} – ${dfmt(weekEnd(b))}`;
+  document.getElementById("tVals").textContent = span(weekStart(a), weekEnd(b));   // with the years: the period spans two (30 Nov 2026)
   d3.selectAll("#tHist rect.b-fb").attr("class", d => "b-fb " + (d.i >= a && d.i <= b ? "in-fb" : "out"));
   d3.selectAll("#tHist rect.b-ig").attr("class", d => "b-ig " + (d.i >= a && d.i <= b ? "in-ig" : "out"));
   d3.selectAll("#tHist rect.b-yt").attr("class", d => "b-yt " + (d.i >= a && d.i <= b ? "in-yt" : "out"));
@@ -1146,6 +1178,17 @@ function liaHTML(p) {
 }
 // What they post about on a platform with own-post deliveries (META.ownPosts, from 1_social_media/own_post_platforms.py: X -> p.xa,
 // Facebook -> p.fa; topics from 5_member_analysis/post_topics). The LinkedIn card's layout, without engagers
+// each platform's mark, drawn here (white on the platform's colour): no logo files, nothing loaded from elsewhere
+const PLOGO = {
+  fb: '<path fill="currentColor" d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.8v3h2.6V21z"/>',
+  ig: '<rect x="4" y="4" width="16" height="16" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.9" cy="7.1" r="1.2" fill="currentColor"/>',
+  x: '<path d="M5 4.5 19 19.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M19 4.5 5 19.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  li: '<circle cx="7" cy="6.6" r="1.8" fill="currentColor"/><rect x="5.4" y="9.5" width="3.2" height="9.5" fill="currentColor"/><path fill="currentColor" d="M10.9 9.5h3v1.4c.5-.9 1.6-1.6 3-1.6 2.6 0 3.1 1.7 3.1 3.9V19h-3.2v-5.1c0-1.2 0-2.3-1.4-2.3s-1.6 1.1-1.6 2.2V19h-3.2z"/>',
+  yt: '<path fill="currentColor" d="M9.5 7.3v9.4l7.6-4.7z"/>',
+  tt: ['#25F4EE" transform="translate(-1 -1)', '#FE2C55" transform="translate(1 1)', 'currentColor'].map(c =>   // its cyan and red, offset
+    `<path fill="${c}" d="M15 4c.3 2 1.8 3.4 4 3.6v2.7c-1.5 0-2.9-.5-4-1.3V15a5 5 0 1 1-5-5v2.7a2.3 2.3 0 1 0 2.3 2.3V4z"/>`).join("") };
+const plogo = (d, name) => PLOGO[d] ? `<span class="plogo ${d}" role="img" aria-label="${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true">${PLOGO[d]}</svg></span>` : "";
+const platSec = d => PLOGO[d] ? ` plat" style="--pc:var(--${d})` : "";   // inside class="…": the card's colour
 function ownPostsHTML(p, P) {
   const L = p[P.k]; if (!L) return "";
   const dY = s => s ? dfmtY(new Date(s + "T00:00:00Z")) : "";
@@ -2012,9 +2055,9 @@ function drawTbDetail() {
     <section class="tbbig"><h3 class="tbch">Found from social media analysis</h3>
       ${p.cc ? sub("What people say in the comments", ccHTML(p)) : `<p class="note">No comment card for this MEP. The comment analysis covers ${PEOPLE.filter(q => q.cc).length} MEPs; it leaves out MEPs with fewer than 30 usable comments on their own posts.</p>`}
       ${evSoc.length ? sub("Tobacco mentions in their own posts", ["Facebook", "Instagram", "X", "YouTube", "Other"].map(k => sub(k, list(evSoc.filter(e => plat(e) === k)))).join("")) : ""}</section>
-    <section class="tbbig"><h3 class="tbch">LinkedIn: who engages</h3>
+    <section class="tbbig${platSec("li")}"><h3 class="tbch">${plogo("li", "LinkedIn")}LinkedIn: who engages</h3>
       ${p.la ? liaHTML(p) : `<p class="note">No LinkedIn engagement data for this MEP${p.liu ? " yet" : " (no LinkedIn account listed)"}: it covers ${PEOPLE.filter(q => q.la).length} MEPs.</p>`}</section>
-    ${(META.ownPosts || []).map(P => `<section class="tbbig"><h3 class="tbch">${esc(P.name)}: what they post about</h3>
+    ${(META.ownPosts || []).map(P => `<section class="tbbig${platSec(P.d)}"><h3 class="tbch">${plogo(P.d, P.name)}${esc(P.name)}: what they post about</h3>
       ${p[P.k] ? ownPostsHTML(p, P) : `<p class="note">No ${esc(P.name)} posts for this MEP${p[P.u] ? " yet" : ` (no ${esc(P.name)} account listed)`}: it covers ${PEOPLE.filter(q => q[P.k]).length} MEPs.</p>`}</section>`).join("")}
     <section class="tbbig"><h3 class="tbch">Found from public search</h3>
       ${evPub.length || said || p.web ? "" : `<p class="note">${p.srch ? "Screened: no scored tobacco ties or positions in the current term." : "Not screened: the public-record search covered 374 MEPs (12 countries × 7 committees)."}</p>`}
