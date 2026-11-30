@@ -6,9 +6,9 @@
   "page_title": "EU TPD · MEP Social Map",
   "output_file": "eu_tpd_dashboard.html",
 
-  "period_start": "2025-10-01",
+  "period_start": "2025-10-22",
   "period_end": "",
-  "_period": "Posts from period_start on are counted (1 Oct 2025 = every post collected: the earliest is Oct 2025). period_end empty = the latest post date in the files (or the build date when there are no posts yet). The own-post cards, topics and MAIA follow it (1_social_media/own_post_platforms.period).",
+  "_period": "Posts from period_start on are counted (22 Oct 2025, 30 Nov 2026: the comment analysis's start, so posts and comments cover the same period; before, 1 Oct left 845 YouTube and 15 Instagram posts the comments don't cover). period_end empty = the latest post date in the files (or the build date when there are no posts yet). The own-post cards, topics and MAIA follow it (1_social_media/own_post_platforms.period).",
 
   "windows": [
     { "label": "First 3 months", "from": "2025-11-01", "to": "2026-01-31" },
