@@ -17,7 +17,8 @@ csv.field_size_limit(sys.maxsize)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 # platform -> folder (in 1_social_media), the dashboard's post file and its key in build_map.PLAT, the card's key in people.json,
-# the name shown, a line for the card's "How this was made", and the delivery's column for each merged column (missing = empty)
+# the name shown, a line for the card's "How this was made", the delivery's column for each merged column (missing = empty), and
+# counts: False when the delivery's counts must not replace the post file's (default True: a delivery's counts are the newer)
 PLATFORMS = {
     "x": {
         "name": "X", "folder": "X_posts_translated", "post_file": "all_X_profiles_posts.csv", "dash": "x", "card": "xa",
@@ -34,6 +35,18 @@ PLATFORMS = {
                 "post_created_at_utc": "post_created_at_utc", "post_url": "post_url", "text_original": "text",
                 "text_en": "translated_comment", "reactions_total": "reactions_total", "comments_total": "comments_total",
                 "shares_total": "shares_total", "collected_at_utc": "collected_at_utc", "Fit in period": "Fit in period"}},
+    # Instagram and YouTube: deliveries made by post_texts.py (the captions / the videos' texts, translated), in its columns
+    "instagram": {
+        "name": "Instagram", "folder": "IG_posts_translated", "post_file": "all_ig_profiles_posts.csv", "dash": "ig", "card": "ia",
+        "counts": False,   # the captions come without counts (post_texts.py copies the post file's): the file's own counts stay
+        "note": 'The Instagram posts come with like counts but not who liked them, so there is no "who engages" section as on LinkedIn.',
+        "map": {c: c for c in ("mep_id", "full_name", "source_url", "post_id", "post_created_at_utc", "post_url", "reactions_total",
+                               "comments_total", "collected_at_utc", "Fit in period")} | {"text_original": "text", "text_en": "translated_comment"}},
+    "youtube": {
+        "name": "YouTube", "folder": "YT_posts_translated", "post_file": "all_profiles_yt_videos.csv", "dash": "yt", "card": "ya",
+        "note": 'The text of a video is its title and description. YouTube gives like counts but not who liked a video, so there is no "who engages" section as on LinkedIn.',
+        "map": {c: c for c in ("mep_id", "full_name", "source_url", "post_id", "post_created_at_utc", "post_url", "reactions_total",
+                               "comments_total", "views_total", "collected_at_utc", "Fit in period")} | {"text_original": "text", "text_en": "translated_comment"}},
 }
 
 
@@ -90,6 +103,8 @@ def lay_over(platform):
                     p["comments_collected"] = "0"
                 rows.append(p)
                 added += 1
+                continue
+            if not PLATFORMS[platform].get("counts", True):
                 continue
             before = [p.get(c) for c in COUNTS]
             for c in COUNTS:

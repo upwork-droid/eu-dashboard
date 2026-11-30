@@ -350,7 +350,14 @@ def main():
                         "label_model": LABEL_MODEL, "embedding_model": EMBEDDING_MODEL}
         if n % 25 == 0 or n == len(todo):
             print(f"  grouped {n}/{len(todo)}", flush=True)
-    failed = []
+    def save(mep, r):
+        """One MEP's topics, saved as soon as they are ready: finished only when every topic has its label, otherwise without
+        the fingerprint, so the next run labels the rest (its grouping is kept)."""
+        done = a.no_llm or all(t.get("label") for t in r["topics"])
+        (out / "members" / f"{mep}.json").write_text(json.dumps({**r, "fingerprint": r["fingerprint"] if done else ""},
+                                                                ensure_ascii=False, indent=1), encoding="utf-8")
+
+    failed, fatal = [], None
     if not a.no_llm and results:
         key = ica_key()
         with ThreadPoolExecutor(WORKERS) as pool:
@@ -358,18 +365,19 @@ def main():
             for i, f in enumerate(as_completed(futs), 1):
                 try:
                     f.result()
-                except FatalAPIError as e:
-                    raise SystemExit(f"stopped: {e}")
+                except FatalAPIError as e:   # a refused / paused key: stop, keeping everything done so far
+                    fatal = f"stopped: {e} (the MEPs labelled so far are saved; run again to label the rest)"
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    break
                 except Exception as e:   # noqa: BLE001 - one MEP's labels failed: kept unlabelled, done again next run
                     failed.append(f"{futs[f]}: {type(e).__name__}: {str(e)[:120]}")
+                save(futs[f], results[futs[f]])
                 if i % 50 == 0 or i == len(futs):
                     print(f"  labelled {i}/{len(futs)}", flush=True)
-    for mep, r in results.items():
-        if a.no_llm or not any(not t.get("label") for t in r["topics"]):
-            (out / "members" / f"{mep}.json").write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
-        else:   # a topic without a label: not saved as finished, so the next run labels it again
-            r["fingerprint"] = ""
-            (out / "members" / f"{mep}.json").write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+    for mep, r in results.items():   # every MEP grouped in this run (labelled or not)
+        save(mep, r)
+    if fatal:
+        raise SystemExit(fatal)
     # the card for every MEP with posts (counts change with every delivery, also when the topics don't)
     summary = {}
     for mep, p in posts.groupby("mep_id"):

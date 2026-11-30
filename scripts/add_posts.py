@@ -15,7 +15,8 @@ Steps (each one's output is in add_posts_runs/<time>_<platform>/<step>.log):
              known posts updated (a delivery that lost a post's text keeps the old text), nothing deleted unless --replace
   posts      the dashboard's post files (1_social_media/make_comment_post_files.py, then make_post_files.py): every delivered post counts,
              with its reactions and comments (own_post_platforms.lay_over)
-  topics     what they post about (5_member_analysis/post_topics/post_topics.py), only for the MEPs whose posts changed: new posts
+  topics     what they post about (5_member_analysis/post_topics/post_topics.py), for every MEP whose posts differ from their saved
+             topics (this delivery's, and any an interrupted run left): new posts
              join the topics they fit, only new topics are labelled (claude-opus-5-5 on ICA, free; embeddings local)
   dashboard  the dashboard rebuilt into hosting/site/, and MAIA's card files (member_cards.jsonl, platform_cards.jsonl)
 At the end it prints the deploy command and the MAIA load for the MEPs that changed (only the tables a post delivery changes).
@@ -74,7 +75,8 @@ def main():
         say(f"  {len(new):,} posts in the delivery, from {new['mep_id'].nunique()} MEPs ({new['source_url'].str.lower().nunique()} accounts)")
         say(f"  merged: {report['posts_before']:,} -> {report['posts_after']:,} posts | new {report['added']:,} | text changed "
             f"{report['text_changed']:,} | counts changed {report['counts_changed']:,}" + (" | REPLACES every earlier post" if a.replace else ""))
-        say(f"  MEPs whose posts changed: {len(report['meps_changed'])} (topics redone for {len(report['meps_with_new_text'])})")
+        say(f"  MEPs whose posts changed: {len(report['meps_changed'])} ({len(report['meps_with_new_text'])} with new text; the topics step also "
+            f"takes any MEP an earlier, interrupted run left)")
         if unknown:
             say(f"  NOT in the member list (their posts are kept, but no card can show them): {unknown[:10]}")
         no_text = int((new["text_en"].str.strip() == "").sum())
@@ -105,9 +107,9 @@ def main():
         minutes = sum(run("posts", run_dir, ["python3", SOCIAL / script]) for script in ("make_comment_post_files.py", "make_post_files.py"))
         say(f"posts     the dashboard's post files rebuilt ({minutes:.1f} min)")
     if "topics" in todo:
+        # no --meps: post_topics.py finds every MEP whose posts differ from their saved topics (a fingerprint per MEP), so an
+        # interrupted run is finished by the next one, whatever that delivery brought
         cmd = [PY, TOPICS, a.platform] + (["--recluster"] if a.recluster else [])
-        if changed and not a.recluster:
-            cmd += ["--meps", ",".join(changed)]   # (from --from-step topics: every MEP whose fingerprint changed)
         minutes = run("topics", run_dir, cmd)
         tail = (run_dir / "topics.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()[-1:]
         say(f"topics    {tail[0] if tail else 'done'} ({minutes:.0f} min)")
