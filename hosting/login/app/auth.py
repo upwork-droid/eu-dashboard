@@ -39,7 +39,7 @@ COOKIE = "__session"          # Firebase Hosting strips every other cookie
 LOGIN_SECONDS = 600           # time allowed between /auth/login and the callback
 DEFAULT_ROLES_CLAIM = "https://kai/roles"
 DEFAULT_ALLOWED_ROLES = "kai-admin,kai-user"
-ADMIN_ROLE = "kai-admin"
+DEFAULT_ADMIN_ROLE = "kai-admin"   # the EU dashboard's is eu-admin (AUTH0_ADMIN_ROLE, set by hosting/deploy_cloudrun.sh)
 HTTP_TRANSPORT = None         # tests put an httpx.MockTransport here (no network)
 _JWKS = {}                    # domain -> jwt.PyJWKClient (keeps the tenant's signing keys between logins)
 
@@ -51,6 +51,7 @@ class Settings:
     client_secret: str
     roles_claim: str
     allowed_roles: frozenset
+    admin_role: str           # who sees the admin views (MAIA's Admin link): fixed at KAI's "kai-admin" before, so no EU admin did (1 Dec 2026)
     session_secret: str
     session_hours: float
     persist: bool             # keep the cookie after the browser closes (default no)
@@ -70,6 +71,7 @@ def settings():
         client_secret=(env("AUTH0_CLIENT_SECRET") or "").strip(),
         roles_claim=(env("AUTH0_ROLES_CLAIM") or DEFAULT_ROLES_CLAIM).strip(),
         allowed_roles=frozenset(r.strip().lower() for r in (env("AUTH0_ALLOWED_ROLES") or DEFAULT_ALLOWED_ROLES).split(",") if r.strip()),
+        admin_role=(env("AUTH0_ADMIN_ROLE") or DEFAULT_ADMIN_ROLE).strip().lower(),
         session_secret=env("SESSION_SECRET") or "",
         session_hours=float(env("SESSION_HOURS") or 8),
         persist=(env("SESSION_PERSIST") or "0") == "1",
@@ -288,4 +290,6 @@ async def me(request: Request):
     u = current_user(request, s)
     if not u:
         return JSONResponse({"error": "login_required"}, status_code=401)
-    return {"login": "auth0", "email": u["email"], "name": u["name"], "roles": u["roles"], "is_admin": ADMIN_ROLE in u["roles"]}
+    # (a login without a name, e.g. an account made with only --username, raised KeyError: a 500, so no name and no Admin link)
+    return {"login": "auth0", "email": u.get("email"), "name": u.get("name") or u.get("email"), "roles": u.get("roles") or [],
+            "is_admin": s.admin_role in [r.lower() for r in u.get("roles") or []]}

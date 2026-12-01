@@ -93,7 +93,7 @@ fi
 
 PUBLIC_URL="${PUBLIC_URL:-https://$SERVICE-$NUMBER.$REGION.run.app}"   # the address on the Auth0 allow-list (KAI: the same form)
 # separated by @ (gcloud's ^@^ form), because the allowed roles are themselves a comma list
-ENV_VARS="AUTH0_DOMAIN=$AUTH0_DOMAIN@AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID@AUTH0_ROLES_CLAIM=https://eu-dashboard/roles@AUTH0_ALLOWED_ROLES=eu-admin,eu-user"
+ENV_VARS="AUTH0_DOMAIN=$AUTH0_DOMAIN@AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID@AUTH0_ROLES_CLAIM=https://eu-dashboard/roles@AUTH0_ALLOWED_ROLES=eu-admin,eu-user@AUTH0_ADMIN_ROLE=eu-admin"
 ENV_VARS="$ENV_VARS@AUTH_BASE_URL=$PUBLIC_URL@EU_COMMIT=$COMMIT@EU_VERSION=${VERSION:-untagged}"
 [ -n "$MAIA_BE_URL" ] && ENV_VARS="$ENV_VARS@MAIA_BE_URL=${MAIA_BE_URL%/}"
 SECRETS="AUTH0_CLIENT_SECRET=eu-auth0-client-secret:latest,SESSION_SECRET=eu-session-secret:latest"
