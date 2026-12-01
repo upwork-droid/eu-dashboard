@@ -46,8 +46,9 @@ from add_data import DEPLOY, MEP_LIST, PY, READ, SITE, SOCIAL, next_version, run
 RUNS = ROOT / "add_posts_runs"
 STEPS = ["merge", "posts", "topics", "dashboard"]
 TOPICS = ROOT / "5_member_analysis" / "post_topics" / "post_topics.py"
-# the maia-db tables a post delivery changes (counts, weekly activity, the member and platform cards, the posts' texts)
-MAIA_TABLES = "posts,platform_stats,weekly_activity,cards,platform_cards,platform_posts"
+# the maia-db tables a post delivery changes (counts, weekly activity, the member and platform cards, the posts' texts, and
+# what they post about: post_topics, with their post links; left out before 1 Dec 2026, so new topics never reached MAIA)
+MAIA_TABLES = "posts,platform_stats,weekly_activity,cards,platform_cards,platform_posts,post_topics"
 
 
 def main():
@@ -123,9 +124,19 @@ def main():
     say(f'  cd "{ROOT}"')
     say("  " + DEPLOY.format(version=next_version()))
     if reload:   # every MEP whose posts changed, texts or only counts: their counts, cards and posts in MAIA are stale
-        say(f"MAIA (the {len(reload)} MEPs whose posts changed):")
-        say(f"  cd ../maia/maia-ingest && DATABASE_URL=... ../.venv/bin/python -m maia_ingest --members {','.join(reload)} --only {MAIA_TABLES} --embed none")
-        say("  then the vectors: ../.venv/bin/python -m maia_ingest.vectors plan   (prints the cost; texts already embedded come from the cache, free)")
+        # a delta (maia-ingest --delta, 1 Dec 2026): only new, changed and removed rows are written, each with its vector (from
+        # the cache; only texts never embedded are paid for). It replaced a full reload with no vectors, which stripped every
+        # unchanged post of its vector until a separate vectors run, for hours
+        members = ",".join(reload)
+        say(f"MAIA (the {len(reload)} MEPs whose posts changed), what would change first (--check writes nothing), then for real:")
+        say(f"  cd ../maia/maia-ingest && set -a && . ../maia-be/.env && set +a")
+        say(f"  DATABASE_URL=postgresql://maia_ingest:local-ingest@localhost:5433/maia ../.venv/bin/python -m maia_ingest "
+            f"--members {members} --only {MAIA_TABLES} --delta --check --embed openai")
+        say(f"  DATABASE_URL=postgresql://maia_ingest:local-ingest@localhost:5433/maia ../.venv/bin/python -m maia_ingest "
+            f"--members {members} --only {MAIA_TABLES} --delta --embed openai   (+ --yes-cost if it says texts are new)")
+        say("Then the same into Cloud SQL, live:")
+        say(f"  cd ../maia-db && bash update_cloud.sh --members {members} --only {MAIA_TABLES} --check")
+        say(f"  bash update_cloud.sh --members {members} --only {MAIA_TABLES}")
 
 
 if __name__ == "__main__":

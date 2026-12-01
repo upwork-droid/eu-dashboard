@@ -35,11 +35,16 @@ PLATFORMS = {
                 "post_created_at_utc": "post_created_at_utc", "post_url": "post_url", "text_original": "text",
                 "text_en": "translated_comment", "reactions_total": "reactions_total", "comments_total": "comments_total",
                 "shares_total": "shares_total", "collected_at_utc": "collected_at_utc", "Fit in period": "Fit in period"}},
-    # Instagram and YouTube: deliveries made by post_texts.py (the captions / the videos' texts, translated), in its columns
+    # Instagram, TikTok and YouTube: deliveries made by post_texts.py (the captions / the videos' texts, translated), in its columns
     "instagram": {
         "name": "Instagram", "folder": "IG_posts_translated", "post_file": "all_ig_profiles_posts.csv", "dash": "ig", "card": "ia",
         "counts": False,   # the captions come without counts (post_texts.py copies the post file's): the file's own counts stay
         "note": 'The Instagram posts come with like counts but not who liked them, so there is no "who engages" section as on LinkedIn.',
+        "map": {c: c for c in ("mep_id", "full_name", "source_url", "post_id", "post_created_at_utc", "post_url", "reactions_total",
+                               "comments_total", "collected_at_utc", "Fit in period")} | {"text_original": "text", "text_en": "translated_comment"}},
+    "tiktok": {
+        "name": "TikTok", "folder": "TT_posts_translated", "post_file": "all_tiktok_profiles_posts.csv", "dash": "tt", "card": "ta",
+        "note": 'TikTok videos come without who liked them, so there is no "who engages" section as on LinkedIn.',
         "map": {c: c for c in ("mep_id", "full_name", "source_url", "post_id", "post_created_at_utc", "post_url", "reactions_total",
                                "comments_total", "collected_at_utc", "Fit in period")} | {"text_original": "text", "text_en": "translated_comment"}},
     "youtube": {

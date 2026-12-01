@@ -41,10 +41,6 @@ for fn in glob.glob(os.path.join(HERE, 'X_translated_comments', 'X_members_comme
             p['comments_collected'] += 1
             p['collected_at_utc'] = max(p['collected_at_utc'], (r.get('collected_at_utc') or '')[:10])
 write('all_X_profiles_posts.csv', posts)
-# every X post the MEPs made (the merged post deliveries, own_post_platforms.lay_over), laid over the posts known from the comments,
-# which only show posts that received comments (25 Nov: 104,648 of 141,314 posts). A post in both keeps its comment count
-from own_post_platforms import lay_over_files
-lay_over_files({'all_X_profiles_posts.csv'})
 
 # TikTok
 posts = {}
@@ -61,6 +57,11 @@ for fn in glob.glob(os.path.join(HERE, 'TT_translated_comments', '*.csv')):
             p['comments_collected'] += 1
             p['collected_at_utc'] = max(p['collected_at_utc'], (r.get('last_collected_at') or '')[:10])
 write('all_tiktok_profiles_posts.csv', posts)
+
+# the MEPs' own post deliveries (own_post_platforms.lay_over: X, TikTok) laid over the posts known from the comments, which only show
+# posts that received comments (X 25 Nov: 104,648 of 141,314 posts). A post in both keeps its comment count
+from own_post_platforms import lay_over_files
+lay_over_files({'all_X_profiles_posts.csv', 'all_tiktok_profiles_posts.csv'})
 
 # Instagram: the latest like / comment count seen for each post
 latest = {}

@@ -29,11 +29,13 @@ import asyncio
 import datetime
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import pandas as pd
@@ -81,24 +83,74 @@ def dashboard_posts(platform):
     return d.drop_duplicates("post_id")
 
 
+def read_any(path):
+    """Every CSV of a file, a zip or a folder (macOS extras skipped), as one table."""
+    path = Path(path).expanduser()
+    if path.suffix == ".zip":
+        with zipfile.ZipFile(path) as z:
+            frames = [pd.read_csv(io.BytesIO(z.read(n)), **READ) for n in sorted(z.namelist())
+                      if n.lower().endswith(".csv") and "__MACOSX" not in n and not Path(n).name.startswith(".")]
+    elif path.is_dir():
+        frames = [pd.read_csv(f, **READ) for f in sorted(path.rglob("*.csv")) if not f.name.startswith(".")]
+    else:
+        frames = [pd.read_csv(path, **READ)]
+    if not frames:
+        sys.exit(f"no CSV in {path}")
+    return pd.concat(frames, ignore_index=True)
+
+
+def pick(d, *names):
+    """The first of these columns the delivery has ('' when none)."""
+    return next((d[n] for n in names if n in d.columns), pd.Series("", index=d.index))
+
+
 def instagram(path, limit=None):
-    caps = pd.read_csv(path, **READ)
-    missing = {"post_id", "post_content"} - set(caps.columns)
-    if missing:
-        sys.exit(f"{path} has no column(s) {sorted(missing)}: expected post_id, post_url, post_content")
-    caps = caps.drop_duplicates("post_id").head(limit) if limit else caps.drop_duplicates("post_id")
+    """Captions: post_id + post_content (to translate) or post_text + translated_post_text (translated). The MEP, account, date and
+    counts come from the dashboard's Instagram file. A post listed under two accounts (a collaboration) is taken once."""
+    caps = read_any(path)
+    if "post_id" not in caps or not ({"post_content", "post_text"} & set(caps.columns)):
+        sys.exit(f"{path}: expected post_id and post_content (or post_text + translated_post_text); has {list(caps.columns)}")
+    caps = caps.drop_duplicates("post_id")
+    caps = caps.head(limit) if limit else caps
     known = dashboard_posts("instagram").set_index("post_id")
     found = caps[caps["post_id"].isin(known.index)]
     if len(found) < len(caps):
         say(f"  {len(caps) - len(found):,} captions whose post_id isn't in the dashboard's Instagram file: left out")
     k = known.loc[found["post_id"]]
-    out = pd.DataFrame({"full_name": k["full_name"].values, "mep_id": k["mep_id"].values, "source_url": k["source_url"].values,
-                        "post_id": found["post_id"].values, "post_created_at_utc": k["post_created_at_utc"].values,
-                        "post_url": k["post_url"].values, "reactions_total": k["reactions_total"].values,
-                        "comments_total": k["comments_total"].values, "views_total": "",
-                        "collected_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
-                        "Fit in period": "Y", "text": found["post_content"].values, "translated_comment": ""})
-    return out
+    return pd.DataFrame({"full_name": k["full_name"].values, "mep_id": k["mep_id"].values, "source_url": k["source_url"].values,
+                         "post_id": found["post_id"].values, "post_created_at_utc": k["post_created_at_utc"].values,
+                         "post_url": k["post_url"].values, "reactions_total": k["reactions_total"].values,
+                         "comments_total": k["comments_total"].values, "views_total": "",
+                         "collected_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                         "Fit in period": "Y", "text": pick(found, "post_content", "post_text").values,
+                         "translated_comment": pick(found, "translated_post_text", "translated_comment").values})
+
+
+def tiktok(path, limit=None):
+    """id, webpage_url, description, uploader, timestamp (Unix seconds), mep_id, full_name, translated_post_text. A video the
+    dashboard knows (from its comments) keeps its account link and comment count; a new one gets https://www.tiktok.com/@<uploader>
+    (the member sheet's form of the link, so the dashboard credits it to the MEP)."""
+    d = read_any(path)
+    missing = {"id", "description", "mep_id", "timestamp", "uploader"} - set(d.columns)
+    if missing:
+        sys.exit(f"{path}: no column(s) {sorted(missing)}")
+    d = d.drop_duplicates("id")
+    d = d.head(limit) if limit else d
+    known = dashboard_posts("tiktok").set_index("post_id")
+    k = known.reindex(d["id"])
+    ts = pd.to_numeric(d["timestamp"], errors="coerce")
+    new = int(k["source_url"].isna().sum())
+    say(f"  {len(d) - new:,} videos the dashboard knows from their comments · {new:,} new (no comments collected)")
+    return pd.DataFrame({"full_name": d["full_name"].values, "mep_id": d["mep_id"].values,
+                         "source_url": k["source_url"].fillna("").where(k["source_url"].fillna("") != "",
+                                                                         "https://www.tiktok.com/@" + d["uploader"].values).values,
+                         "post_id": d["id"].values,
+                         "post_created_at_utc": pd.to_datetime(ts, unit="s", utc=True).dt.strftime("%Y-%m-%dT%H:%M:%SZ").fillna("").values,
+                         "post_url": d["webpage_url"].values, "reactions_total": "",
+                         "comments_total": k["comments_total"].fillna("").values, "views_total": "",
+                         "collected_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                         "Fit in period": "Y", "text": d["description"].values,
+                         "translated_comment": pick(d, "translated_post_text", "translated_comment").values})
 
 
 def youtube_api():
@@ -263,26 +315,33 @@ async def translate(todo, cache_path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog=__doc__.split("\n", 2)[2])
-    ap.add_argument("platform", choices=["instagram", "youtube"])
-    ap.add_argument("source", nargs="?", help="instagram: the captions file (post_id, post_url, post_content)")
+    ap.add_argument("platform", choices=["instagram", "tiktok", "youtube"])
+    ap.add_argument("source", nargs="?", help="instagram, tiktok: the delivery (a CSV, a zip or a folder)")
     ap.add_argument("--check", action="store_true", help="what it would do; no AI calls, nothing written")
     ap.add_argument("--limit", type=int, help="only the first N posts (a test)")
     ap.add_argument("--refresh", action="store_true", help="youtube: fetch every video again (newer counts)")
     a = ap.parse_args()
-    if a.platform == "instagram" and not a.source:
-        sys.exit("give the captions file: post_texts.py instagram <file>")
+    if a.platform != "youtube" and not a.source:
+        sys.exit(f"give the delivery: post_texts.py {a.platform} <file, zip or folder>")
     say(f"{PLATFORMS[a.platform]['name']}: reading …")
-    posts = instagram(Path(a.source).expanduser(), a.limit) if a.platform == "instagram" else youtube(a.limit, a.check, a.refresh)
+    posts = (instagram(a.source, a.limit) if a.platform == "instagram" else tiktok(a.source, a.limit) if a.platform == "tiktok"
+             else youtube(a.limit, a.check, a.refresh))
     if posts is None:
         say("--check: nothing fetched or written.")
         return
+    orphan = posts["mep_id"].fillna("").str.strip() == ""
+    if orphan.any():   # an account matched to no MEP (the dashboard leaves its posts out too)
+        say(f"  {int(orphan.sum()):,} posts of accounts matched to no MEP left out: {posts.loc[orphan, 'source_url'].value_counts().head(3).to_dict()}")
+        posts = posts[~orphan].reset_index(drop=True)
     cache_path = folder(a.platform) / "translations.jsonl"
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     cache = load_cache(cache_path)
     words = [has_words(t) for t in posts["text"]]
     hashes = [text_hash(t[:MAX_CHARS]) for t in posts["text"]]
-    todo = list({h: t for h, t, w in zip(hashes, posts["text"], words) if w and h not in cache}.items())
-    say(f"  {len(posts):,} posts from {posts['mep_id'].nunique()} MEPs · with words {sum(words):,} · already translated {sum(1 for h, w in zip(hashes, words) if w and h in cache):,} · "
+    given = [str(g).strip() for g in posts["translated_comment"].fillna("")]   # a translated delivery's own translations are kept
+    todo = list({h: t for h, t, w, g in zip(hashes, posts["text"], words, given) if w and not g and h not in cache}.items())
+    say(f"  {len(posts):,} posts from {posts['mep_id'].nunique()} MEPs · with words {sum(words):,} · translated in the delivery "
+        f"{sum(1 for w, g in zip(words, given) if w and g):,} · translated before {sum(1 for h, w, g in zip(hashes, words, given) if w and not g and h in cache):,} · "
         f"to translate {len(todo):,} ({sum(len(t[:MAX_CHARS]) for _, t in todo) / 1e6:,.1f}M characters)")
     if a.check:
         say("--check: nothing translated or written.")
@@ -291,11 +350,11 @@ def main():
     if failed is None:
         sys.exit(1)
     cache = load_cache(cache_path)
-    posts["translated_comment"] = [cache.get(h, "") if w else "" for h, w in zip(hashes, words)]
+    posts["translated_comment"] = [g or (cache.get(h, "") if w else "") for h, w, g in zip(hashes, words, given)]
     out_dir = folder(a.platform) / "deliveries" / f"{a.platform}_{datetime.date.today():%Y%m%d}"
     out_dir.mkdir(parents=True, exist_ok=True)
     posts[COLUMNS].to_csv(out_dir / f"{a.platform}_posts.csv", index=False, encoding="utf-8")
-    left = sum(1 for h, w in zip(hashes, words) if w and not cache.get(h))
+    left = sum(1 for h, w, g in zip(hashes, words, given) if w and not g and not cache.get(h))
     say(f"-> {out_dir} · {len(posts):,} posts · translated {sum(1 for x in posts['translated_comment'] if x):,}"
         + (f" · NOT translated {left:,} (run again: only those are sent)" if left else ""))
     say(f"next: ~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py {a.platform} \"{out_dir}\" --check")
