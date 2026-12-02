@@ -17,6 +17,8 @@ import base64
 import getpass
 import json
 import os
+import time
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -110,6 +112,59 @@ def mgmt_token(domain: str, client_id: str, client_secret: str) -> str:
     return resp.json()["access_token"]
 
 
+TOKEN_CACHE = os.path.expanduser("~/.cache/eu-dashboard-auth0-token")   # private (0600), used until the token's own expiry
+
+
+def _clean(token: str) -> str:
+    return "".join((token or "").split())   # a copy often brings line breaks or spaces: they are never part of a token
+
+
+def _looks_like_token(token: str) -> bool:
+    return token.startswith("eyJ") and token.count(".") == 2
+
+
+def _expiry(token: str) -> float:
+    try:
+        payload = token.split(".")[1]
+        return float(json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4))).get("exp") or 0)
+    except Exception:   # noqa: BLE001
+        return 0.0
+
+
+def _cached_token() -> str:
+    try:
+        token = open(TOKEN_CACHE, encoding="utf-8").read().strip()
+    except OSError:
+        return ""
+    if _looks_like_token(token) and _expiry(token) > time.time() + 60:
+        return token
+    try:
+        os.remove(TOKEN_CACHE)   # expired: gone
+    except OSError:
+        pass
+    return ""
+
+
+def _remember(token: str) -> None:
+    try:
+        os.makedirs(os.path.dirname(TOKEN_CACHE), exist_ok=True)
+        fd = os.open(TOKEN_CACHE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(token)
+    except OSError:
+        pass
+
+
+def _clipboard_token() -> str:
+    """A Management API token copied in Auth0's API Explorer, read from the clipboard (macOS pbpaste): pasting into the hidden
+    prompt failed (2 Dec 2026)."""
+    try:
+        token = _clean(subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=3).stdout)
+    except Exception:   # noqa: BLE001
+        return ""
+    return token if _looks_like_token(token) else ""
+
+
 def connect() -> Auth0:
     """Log in to the Management API (token or M2M, prompting in a terminal) and remember the durable settings (not the token)."""
     interactive = sys.stdin.isatty()
@@ -123,19 +178,39 @@ def connect() -> Auth0:
         domain = input("Auth0 domain (the tenant shared with KAI and ARIA: trustlogin.eu.auth0.com): ").strip()
     if not domain:
         die("set AUTH0_DOMAIN (or run in a terminal to be prompted)")
-    token = os.getenv("AUTH0_MGMT_TOKEN", "").strip()
+    token = _clean(os.getenv("AUTH0_MGMT_TOKEN", ""))
     m2m_id, m2m_secret = val("AUTH0_M2M_CLIENT_ID"), val("AUTH0_M2M_CLIENT_SECRET")
+    if not token and not (m2m_id and m2m_secret):
+        token = _cached_token()
+        if not token:
+            token = _clipboard_token()
+            if token:
+                print("  using the Management API token on your clipboard (kept until it expires; never printed)")
+    if not token and not (m2m_id and m2m_secret) and interactive:
+        # wait for the token to be copied (copying the command itself had replaced it on the clipboard, 2 Dec 2026)
+        print("Auth0 needs a Management API token (an admin key, valid 24 h) to create logins.")
+        print("  Copy it NOW: Auth0 dashboard -> Applications -> APIs -> Auth0 Management API -> API Explorer -> Copy Token")
+        print("  waiting for it on your clipboard (2 minutes; Ctrl+C to stop) ...", flush=True)
+        for _ in range(120):
+            token = _clipboard_token()
+            if token:
+                print("  got it (kept until it expires; never printed)")
+                break
+            time.sleep(1)
     if not token and not (m2m_id and m2m_secret) and interactive:
         print("Log in to the Auth0 Management API:")
         print("  paste a token from Dashboard -> APIs -> Auth0 Management API -> API Explorer,")
         print("  or leave it blank to enter Machine-to-Machine client credentials instead.")
-        token = getpass.getpass("  Management API token (hidden): ").strip()
+        print("  (or copy the token in the API Explorer and run the command again: it is read from the clipboard)")
+        token = _clean(getpass.getpass("  Management API token (hidden): "))
         if not token:
             m2m_id = input("  M2M Client ID: ").strip()
             m2m_secret = getpass.getpass("  M2M Client Secret (hidden): ").strip()
     if token and (not token.startswith("eyJ") or any(c.isspace() for c in token) or token.count(".") != 2):
         die("AUTH0_MGMT_TOKEN doesn't look like a Management API token (it should start with eyJ and have no spaces or line "
             "breaks). Copy the token in Auth0's API Explorer right before setting it, e.g. with the waiting command in mgmt.py.")
+    if token:
+        _remember(token)
     if not token:
         if not (m2m_id and m2m_secret):
             die("set AUTH0_MGMT_TOKEN, or AUTH0_M2M_CLIENT_ID + AUTH0_M2M_CLIENT_SECRET (or run in a terminal to be prompted)")
