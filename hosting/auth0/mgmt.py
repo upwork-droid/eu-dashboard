@@ -31,6 +31,7 @@ TIMEOUT = 30
 
 ROLES_CLAIM = "https://eu-dashboard/roles"
 ROLE_USER, ROLE_ADMIN = "eu-user", "eu-admin"
+ROLE_MAIA = "eu-maia"   # MAIA's chat, on top of the dashboard (maia-be MAIA_ROLES="eu-admin eu-maia"; 2 Dec 2026)
 DB_CONNECTION = "eu-users"   # the EU dashboard's own login database in the shared tenant (KAI's is kai-users)
                               # (Username-Password-Authentication). provision.py creates it; override with AUTH0_DB_CONNECTION.
 
