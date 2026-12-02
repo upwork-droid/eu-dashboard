@@ -2046,7 +2046,8 @@ function drawTbDetail() {
   const said = saidHTML(p, S);
   box.innerHTML = `<div class="tbcard"><div class="pmhead"><h2>${esc(p.n)}${p.ln ? ` <span class="nat">${esc(p.ln)}</span>` : ""}</h2><div class="row"><button class="btn" id="tbOpen">Open on the map (social media) →</button><button class="btn" id="tbClose" aria-label="Close">×</button></div></div>
     <div class="note">${esc(whereOf(p))}${p.br.posts.length ? " · " + esc(p.br.posts[0]) : ""}${p.cau ? " · network: " + esc(p.cau) : ""}</div>
-    ${screenHTML(p)}
+    ${""/* the public-record screen (score, reviewer note, national context, earlier record) is not shown: its working notes read as
+         findings and confused readers (2 Dec 2026). The data stays in the build (META.screen) */}
     <details class="tbbio"><summary>Bio and photo</summary><div class="bioin">${photoHTML(p)}<div>
       <div>${esc(p.party || "No political group in the data")} · ${esc([p.np, p.ms, p.con].filter(Boolean).join(" · "))}${p.age ? " · age " + p.age : ""}</div>
       ${p.br.posts.length ? `<div><b>${esc(p.br.posts.join("; "))}</b></div>` : ""}
