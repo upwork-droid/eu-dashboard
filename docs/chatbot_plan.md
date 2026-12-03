@@ -172,6 +172,17 @@ dashboard).
 
 **Job size:** 4 vCPU, 16 GiB, 20–40 minutes per added file, paid only while it runs.
 
+### Later: automated analysis of data already in PostgreSQL (agreed 3 Dec 2026)
+
+Add a reusable cloud processing service alongside ingestion: Cloud Run Jobs pull data from PostgreSQL, run Python analysis,
+and save derived results for MAIA and the dashboard. Cloud Scheduler starts recurring runs; an admin can also start a run
+on demand. A new topic model, classifier or other analysis becomes another job/module using the same data and run records.
+
+Process only new or changed records, with checkpoints, retries that do not duplicate results, and the input/model/code
+versions recorded with each result. Keep source records intact and write to dedicated analysis tables. Record each run's
+status, logs, rows processed and costs. Choose its schedule, resources and permissions when implementing it; no service is
+being provisioned now. Existing approval of a dashboard version before publication still applies.
+
 ---
 
 ## 5. Part 3 · Backend (`maia-be`)
@@ -305,6 +316,7 @@ One-off: embedding all comments, cards and LinkedIn posts with `text-embedding-3
 | 6 | Tests: offline matrix, EU `dashboard_check`, snapshot (+ binary index recall), live chat tests, ingestion tests | 3–4 days |
 | 7 | Deploy, load test, your round of questions | 2 days |
 |   | **Total** | **about 5.5–6.5 weeks** |
+| Later | Automated analysis service: scheduled/on-demand Cloud Run Jobs over PostgreSQL, incremental processing, versioned result tables and run monitoring (agreed 3 Dec 2026) | To scope |
 
 ## 11. Data notes to keep in mind
 
