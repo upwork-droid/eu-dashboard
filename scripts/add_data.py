@@ -1,29 +1,34 @@
-"""Adds one newly arrived comment file (one MEP's account on Facebook, Instagram or X) and takes it through the pipeline to the
-dashboard for that MEP only: the other MEPs' results stay as they are.
+"""Adds newly arrived comment files, from any of the six platforms, and takes them through the pipeline to the dashboard for the
+MEPs they hold only: the other MEPs' results stay as they are (5 Dec 2026: one flow for all six; it was Facebook / Instagram / X only).
 
   cd "/Users/urtepuodziunaite/Desktop/November 2026/EU_TPD_dashboard"
   ~/miniconda3/envs/profile_analysis/bin/python scripts/add_data.py ~/Downloads/dainius.zalimas.csv
+  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_data.py ~/Downloads/tiktok_new.csv ~/Downloads/youtube_part_05.csv --check
 
-  --check            only show what it would do (nothing is written)
-  --mep 256807       the MEP (mep_id or full name), when the file's account link and name don't find them
+  --check            show the plan (per MEP: rows new, updated, unchanged, kept), write nothing
+  --mep 256807       a one-account file's MEP (mep_id or full name), when its account link and name don't find them
   --from-step tag    carry on from a step after a failure (the steps before it are kept as they are)
   --keep-unverified  Facebook: keep rows marked unverified_no_post_evidence (dropped by default)
   --yes              don't ask before starting
 
-Steps (each one's output is in add_data_runs/<time>_<member_id>_<platform>/<step>.log):
-  prepare    checks the columns, finds the MEP; Facebook: comment rows only, the MEP's name filled in. Saves the file into the
-             platform's input folder; a file it replaces (same account) is moved to 1_social_media/_replaced/<time>/ first
-  clean      step 1 for all of this MEP's files on the platform (an extra account is cleaned with the first, as repeats are
-             counted per MEP), into the run folder; then the MEP's rows in the cleaned files are replaced with them
-  cap        step 3 for the platform (Facebook ~6 min; deterministic, so every other MEP's rows come out the same)
-  tag        step 2 for this MEP's comments only (gpt-6-luna on ICA, free)
-  build      step 4 for this MEP: their member file, and the member index
-  cluster    step 5 for this MEP: themes, labels, summary and card (local embeddings + claude-opus-5-5 on ICA, free)
-  posts      the account's posts into the dashboard's post file (posts, reactions, weekly activity; every post counts), and the
-             account into the member list when it isn't there (as <platform>_url_2 if the first is taken). Kept in
-             1_social_media/added/ (1_social_media/added_data.py), so a rebuild of the post files keeps them
-  dashboard  the dashboard rebuilt into hosting/site/, and MAIA's card files (member_cards.jsonl, platform_cards.jsonl); then it prints the deploy command
-TikTok, LinkedIn and YouTube arrive as one combined file per platform: not handled here yet.
+What a file is: Facebook, Instagram and X arrive one account per file (its MEP found from --mep, the file's MEP column, the account
+link in the MEP list, then the names); TikTok, LinkedIn and YouTube arrive as combined files, each row carrying its MEP (its mep_id;
+YouTube: its video's MEP). A row whose MEP isn't known stops everything, with the list: nothing is dropped or guessed.
+How it goes in (scripts/deliveries.py): merged into the MEP's or account's file, never overwriting what the delivery doesn't hold:
+by post + comment id; Facebook (no comment ids) by post: a delivered post's comments replace that post's, every other post is kept.
+Both accounts of an MEP with two are kept (the user's decision, 5 Dec 2026; country_context/edge_cases.csv notes them).
+
+Steps (each one's output is in add_data_runs/<time>_<platforms>/<step>.log):
+  prepare    the merged files written; a file it replaces goes to 1_social_media/_replaced/<time>/ first
+  clean      step 1 for the affected MEPs' files on each platform, into the run folder; then their rows in the cleaned files are
+             replaced with them
+  cap        step 3 for each platform (Facebook ~6 min; deterministic, so every other MEP's rows come out the same)
+  tag        step 2 for the affected MEPs' comments only (gpt-6-luna on ICA, free)
+  build      step 4 for them: their member files, and the member index
+  cluster    step 5 for them: themes, labels, summary and card (local embeddings + claude-opus-5-5 on ICA, free)
+  posts      Facebook / Instagram / X: each account's posts (from its merged file) into the dashboard's post file, and the account
+             into the member list when it isn't there. TikTok / LinkedIn / YouTube own posts arrive through scripts/add_posts.py
+  dashboard  the dashboard rebuilt into hosting/site/, and MAIA's card files; then it prints the deploy and database commands
 """
 from __future__ import annotations
 
@@ -44,6 +49,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "1_social_media"))
 import added_data  # noqa: E402  (accounts and posts added later)
+sys.path.insert(0, str(ROOT / "scripts"))
+import deliveries as D  # noqa: E402  (the platforms, how a row finds its MEP, the merge)
 PY = sys.executable
 SOCIAL = ROOT / "1_social_media"
 CLEANED = SOCIAL / "cleaned_comments"
@@ -73,8 +80,23 @@ PLATFORMS = {
                       "comment_created_at_utc", "text", "comment_author_id", "comment_author_username", "is_author_reply",
                       "reactions_total", "replies_total", "collected_at_utc", "translated_comment"]},
 }
+PLATFORMS.update({   # one file per MEP (scripts/split_per_mep.py, 4 Dec 2026); the columns: the notebook's loaders (cell 5)
+    "tiktok": {"folder": SOCIAL / "TT_translated_comments" / "members", "pattern": "*.csv",
+               "columns": ["comment", "translated_text", "post_id", "post_url", "video_author_username", "video_author_profile_url",
+                           "mep_id", "comment_id", "parent_comment_id", "reply_to_comment_id", "published_at", "like_count",
+                           "reported_reply_count", "author_id", "username", "display_name", "last_collected_at"]},
+    "linkedin": {"folder": SOCIAL / "LI_translated_comments" / "members", "pattern": "*.csv",
+                 "columns": ["mep_id", "profile_url", "post_id", "post_url", "post_created_at_utc", "comment_id", "parent_comment_id",
+                             "is_reply", "comment_created_at_utc", "text", "translated_comment", "likes", "reported_replies_count",
+                             "author_username", "is_author_reply"]},
+    "youtube": {"folder": SOCIAL / "YT_translated_comments" / "members", "pattern": "*.csv",
+                "columns": ["comment", "translated_text", "source_file", "source_author", "is_reply", "source_profile_url", "comment_id",
+                            "video_id", "parent_comment_id", "comment_published_at", "comment_updated_at", "like_count",
+                            "video_published_at", "author_channel_id", "author", "scraped_at"]},
+})
 # The column step 1 matches each comment to its MEP by (filled in by prepare, so a file without it can still be added)
-MEMBER_KEY = {"facebook": "Full name (English)", "instagram": "mep_id", "x": "mep_id"}
+MEMBER_KEY = {"facebook": "Full name (English)", "instagram": "mep_id", "x": "mep_id", "tiktok": "mep_id", "linkedin": "mep_id",
+              "youtube": None}
 DEPLOY = ('AUTH0_DOMAIN=trustlogin.eu.auth0.com AUTH0_CLIENT_ID=oVFvahKoHSrQuEfH1d4jMuUtiYmuoS1Q VERSION={version} '
           'caffeinate -i bash hosting/deploy_cloudrun.sh')
 
@@ -126,10 +148,16 @@ def platform_of(columns, path):
         platform = "instagram"
     elif {"comment_author_username", "reactions_total"} <= cols:
         platform = "x"
+    elif {"video_author_username", "comment_id"} <= cols:
+        platform = "tiktok"
+    elif {"profile_url", "comment_id", "is_author_reply"} <= cols:
+        platform = "linkedin"
+    elif {"video_id", "comment_id", "comment_published_at"} <= cols:
+        platform = "youtube"
     else:
-        stop(f"{path.name}: can't tell the platform from its columns (Facebook, Instagram and X are handled; TikTok, LinkedIn "
-             f"and YouTube come as one combined file and aren't yet). Columns: {sorted(cols)[:25]}")
-    missing = [c for c in PLATFORMS[platform]["columns"] if c not in cols and c != MEMBER_KEY[platform]]
+        stop(f"{path.name}: can't tell the platform from its columns (Facebook, Instagram, X, TikTok, LinkedIn or YouTube). "
+             f"Columns: {sorted(cols)[:25]}")
+    missing = [c for c in PLATFORMS[platform]["columns"] if c not in cols and c != MEMBER_KEY.get(platform)]
     if missing:
         stop(f"{path.name} looks like {platform} but lacks columns step 1 needs: {missing}")
     return platform
@@ -320,48 +348,108 @@ def next_version():
     parsed = sorted(tuple(int(x) for x in t[1:].split(".")) for t in tags if re.fullmatch(r"v\d+(\.\d+){1,2}", t))
     if not parsed:
         return "v1.1"
-    major, minor = parsed[-1][0], parsed[-1][1]
-    return f"v{major}.{minor + 1}"
+    last = parsed[-1] + (0,) * (3 - len(parsed[-1]))   # releases go up by patch (the user's rule, 2 Dec 2026): v1.5.3 -> v1.5.4
+    return f"v{last[0]}.{last[1]}.{last[2] + 1}"
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
+def replace_members_rows(target, staged, member_ids):
+    """The cleaned file without these MEPs' rows, plus the staged ones (in the target's column order); then swapped in."""
+    member_ids = set(member_ids)
+    header = pd.read_csv(target, nrows=0, **READ).columns.tolist()
+    new = pd.read_csv(staged, **READ)
+    if set(new.columns) != set(header):
+        stop(f"{staged.name} has other columns than {target.name}: {sorted(set(new.columns) ^ set(header))}")
+    if not new["member_id"].isin(member_ids).all():
+        stop(f"{staged.name} holds rows of other MEPs: {sorted(set(new['member_id']) - member_ids)[:5]}")
+    tmp, removed, first = target.with_name(target.name + ".tmp"), 0, True
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as out:
+        for chunk in pd.read_csv(target, chunksize=CHUNK, **READ):
+            mine = chunk["member_id"].isin(member_ids)
+            removed += int(mine.sum())
+            chunk.loc[~mine, header].to_csv(out, header=first, index=False)
+            first = False
+        new[header].to_csv(out, header=first, index=False)
+    os.replace(tmp, target)
+    return removed, len(new)
+
+
+def units_of(source, meps, asked, keep_unverified):
+    """A delivery file -> its units: one per account (Facebook, Instagram, X) or per MEP (TikTok, LinkedIn, YouTube), each with the
+    rows it brings and the file they go into."""
+    frame = pd.read_csv(source, **READ)
+    platform = platform_of(frame.columns, source)
+    if D.PLATFORMS[platform]["unit"] == "account":
+        mep, how, account = find_mep(meps, platform, frame, source, asked)
+        rows, notes, _ = prepared(platform, frame, mep, keep_unverified)
+        existing = member_files(platform, mep)
+        dest, _ = destination(platform, mep, account, source, existing)
+        return [{"platform": platform, "mep": mep, "path": dest, "rows": rows, "notes": notes, "account": account, "how": how,
+                 "source": source, "others": [p for p in existing if p != dest]}]
+    if asked:
+        stop(f"--mep is for a one-account file; the rows of {source.name} ({platform}) carry their own MEP")
+    try:
+        owner = D.owners(platform, frame)
+    except D.DeliveryError as e:
+        stop(f"{source.name}: {e}")
+    out = []
+    for mep_id, rows in frame.groupby(owner, sort=True):
+        mep = meps[meps["mep_id"] == mep_id].iloc[0]
+        out.append({"platform": platform, "mep": mep, "path": D.member_file(platform, mep_id), "rows": rows.reset_index(drop=True),
+                    "notes": [], "account": "", "how": "its video's MEP" if platform == "youtube" else "each row's mep_id",
+                    "source": source, "others": []})
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog=__doc__.split("\n", 2)[2])
-    ap.add_argument("file", type=Path)
-    ap.add_argument("--check", action="store_true", help="only show what it would do")
-    ap.add_argument("--mep", help="the MEP: mep_id or full name")
+    ap.add_argument("files", type=Path, nargs="+")
+    ap.add_argument("--check", action="store_true", help="only show the plan")
+    ap.add_argument("--mep", help="a one-account file's MEP: mep_id or full name")
     ap.add_argument("--from-step", choices=STEPS, default="prepare")
     ap.add_argument("--keep-unverified", action="store_true")
     ap.add_argument("--yes", action="store_true")
     a = ap.parse_args()
-    source = a.file.expanduser().resolve()
-    if not source.is_file():
-        stop(f"no file {source}")
+    sources = [f.expanduser().resolve() for f in a.files]
+    for f in sources:
+        if not f.is_file():
+            stop(f"no file {f}")
+    if a.mep and len(sources) > 1:
+        stop("--mep names one file's MEP: give one file with it")
 
-    # ---- what it is, whose it is, what will happen
-    frame = pd.read_csv(source, **READ)
-    platform = platform_of(frame.columns, source)
-    mep, how, account = find_mep(mep_table(), platform, frame, source, a.mep)
-    member_id = mep["member_id"]
-    rows, notes, changed = prepared(platform, frame, mep, a.keep_unverified)
-    existing = member_files(platform, mep)
-    dest, replaces = destination(platform, mep, account, source, existing)
-    to_clean = sorted({*existing, dest}, key=str)
-    listed = [mep[c] for c in mep.index if c.startswith(platform if platform != "x" else "x_") and c.endswith(("url", "url_2")) and mep[c]]
-    say(f"File      {source}  ({len(frame):,} rows)")
-    say(f"Platform  {platform}")
-    say(f"MEP       {mep['full_name']}  (mep_id {mep['mep_id']}, {member_id}; found by {how})")
-    say(f"Account   {account or '?'}" + ("" if not listed or any(handle(u) == handle(account) for u in listed)
-                                         else f"   (the member list has {', '.join(listed)}: this one is added as the second)"))
-    say(f"Comments  {len(rows):,} go to step 1" + "".join(f"\n          {n}" for n in notes))
-    say(f"Saved as  {dest.relative_to(ROOT)}" + ("  (there from the earlier run)" if a.from_step != "prepare" else
-                                                  "  (replaces the file of the same account, or an empty one; the old one goes to 1_social_media/_replaced/)"
-                                                  if replaces else "  (new)"))
-    others = [p.name for p in existing if p != dest]
-    if others:
-        say(f"Also      this MEP's other {platform} file(s), cleaned with it: {', '.join(others)}")
-    say(f"Steps     {' -> '.join(STEPS[STEPS.index(a.from_step):])}  (about 15-25 min; ICA calls only in tag and cluster, free)")
+    # ---- what each file is, whose rows it holds, and what merging it changes (nothing written yet)
+    meps = mep_table()
+    units = [u for source in sources for u in units_of(source, meps, a.mep, a.keep_unverified)]
+    seen = {}
+    for u in units:
+        if u["path"] in seen:
+            stop(f"{u['source'].name} and {seen[u['path']]} both go into {u['path'].name}: give them in two runs, or one file")
+        seen[u["path"]] = u["source"].name
+        if not u["mep"]["member_id"]:
+            stop(f"MEP {u['mep']['mep_id']} ({u['mep']['full_name']}) is not in the member index ({MEMBER_INDEX.name})")
+        stored = pd.read_csv(u["path"], **READ) if u["path"].exists() else pd.DataFrame()
+        try:
+            u["merged"], u["counts"] = D.merge(u["platform"], stored, u["rows"], required=set(PLATFORMS[u["platform"]]["columns"]))
+        except D.DeliveryError as e:
+            stop(f"{u['source'].name} -> {u['mep']['full_name']}: {e}")
+        u["new_file"] = not u["path"].exists()
+    say(f"Files     {', '.join(s.name for s in sources)}")
+    say(f"Plan      {len(units)} file(s) to merge, {len({u['mep']['mep_id'] for u in units})} MEP(s):")
+    for u in units:
+        c = u["counts"]
+        what = (f"posts: {c['posts_new']:,} new, {c['posts_changed']:,} with changed comments (replaced), {c['posts_unchanged']:,} "
+                f"unchanged, {c['posts_kept']:,} kept"
+                if "posts_new" in c else f"comments: {c['new']:,} new, {c['updated']:,} updated, {c['unchanged']:,} unchanged, {c['kept']:,} kept")
+        say(f"  {u['platform']:9} {u['mep']['full_name']} ({u['mep']['mep_id']}; by {u['how']})"
+            + (f", account {u['account']}" if u["account"] else "") + f"\n            {u['path'].relative_to(ROOT)}"
+            + ("  (new)" if u["new_file"] else "") + f"\n            {what}"
+            + (f"; {c['repeated_in_delivery']:,} exact repeats in the delivery kept once" if c["repeated_in_delivery"] else "")
+            + (f"; columns the delivery lacks, left empty: {', '.join(c['filled_empty'][:6])}" if c["filled_empty"] else "")
+            + "".join(f"\n            {n}" for n in u["notes"]))
+        if u["others"]:
+            say(f"            this MEP's other {u['platform']} file(s), cleaned with it: {', '.join(p.name for p in u['others'])}")
+    say(f"Steps     {' -> '.join(STEPS[STEPS.index(a.from_step):])}  (about 15-25 min per platform; ICA calls only in tag and cluster, free)")
     if a.check:
         say("\n--check: nothing was written.")
         return
@@ -373,89 +461,92 @@ def main():
         say("Not started.")
         return
     lock = SOCIAL / ".pipeline.lock"   # shared with scripts/refresh.py: one pipeline run at a time
-    if lock.exists():
+    try:   # created only if absent, in one step (checking and then writing let two runs both start)
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
         stop(f"another run holds {lock} (pid {lock.read_text().strip()}); if none is running, delete the file")
-    lock.write_text(str(os.getpid()))
+    os.write(fd, str(os.getpid()).encode())
+    os.close(fd)
     atexit.register(lambda: lock.unlink(missing_ok=True))
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_dir = RUNS / f"{stamp}_{member_id}_{platform}"
+    platforms = sorted({u["platform"] for u in units})
+    run_dir = RUNS / f"{stamp}_{'_'.join(platforms)}"
     run_dir.mkdir(parents=True, exist_ok=True)
     todo = STEPS[STEPS.index(a.from_step):]
     started = time.time()
     say(f"\nRun folder: {run_dir.relative_to(ROOT)}")
 
     if "prepare" in todo:
-        if replaces:
-            moved = SOCIAL / "_replaced" / stamp
-            moved.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(dest), moved / dest.name)
-            say(f"prepare   old file moved to {(moved / dest.name).relative_to(ROOT)}")
-        if changed:
-            rows.to_csv(dest, index=False, encoding="utf-8-sig")
-        else:   # nothing to change: the file as it came
-            shutil.copy2(source, dest)
-        say(f"prepare   saved {len(rows):,} rows to {dest.relative_to(ROOT)}")
+        for u in units:
+            if u["path"].exists():
+                moved = SOCIAL / "_replaced" / stamp / u["platform"]
+                moved.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(u["path"], moved / u["path"].name)
+            u["path"].parent.mkdir(parents=True, exist_ok=True)
+            tmp = u["path"].with_name(u["path"].name + ".tmp")
+            u["merged"].to_csv(tmp, index=False, encoding="utf-8-sig")
+            os.replace(tmp, u["path"])
+            say(f"prepare   {u['path'].relative_to(ROOT)}: {len(u['merged']):,} rows" + ("" if u["new_file"] else " (the old file is in 1_social_media/_replaced/)"))
 
-    if "clean" in todo:
-        staged = run_dir / "cleaned"
-        minutes = run("clean", run_dir, [PY, ROOT / "scripts" / "run_notebook.py", PREPROCESS_NB],
-                      env={"STAGE": "clean", "RUN_PLATFORMS": platform, "ONLY_FILES": "|".join(p.name for p in to_clean),
-                           "CLEAN_OUT_DIR": str(staged)})
-        say(f"clean     step 1 on {len(to_clean)} file(s) ({minutes:.1f} min); replacing the MEP's rows in the cleaned files ...")
-        for kind in ("cleaned", "not_usable"):
-            target = CLEANED / f"{platform}_comments_{kind}.csv"
-            removed, added = replace_member_rows(target, staged / target.name, member_id)
-            say(f"          {target.name}: {removed:,} old rows of this MEP out, {added:,} in")
-
-    if "cap" in todo:
-        minutes = run("cap", run_dir, ["bash", ROOT / "scripts" / "normalize_v2.sh", platform])
-        say(f"cap       step 3 for {platform} ({minutes:.1f} min)")
-
-    if "tag" in todo:
-        before = sum(1 for _ in open(TAGS / f"{platform}.csv", encoding="utf-8")) if (TAGS / f"{platform}.csv").exists() else 0
-        minutes = run("tag", run_dir, [PY, ROOT / "5_member_analysis" / "audit" / "tag_comments.py"],
-                      env={"TAG_PLATFORMS": platform, "TAG_MEMBERS": member_id})
-        after = sum(1 for _ in open(TAGS / f"{platform}.csv", encoding="utf-8"))
-        say(f"tag       step 2: {after - before:,} comments tagged ({minutes:.1f} min)")
-
-    if "build" in todo:
-        minutes = run("build", run_dir, [PY, ROOT / "scripts" / "run_notebook.py", PREPROCESS_NB],
-                      env={"STAGE": "build", "RUN_PLATFORMS": platform, "ONLY_MEMBERS": member_id})
-        built = MEMBERS_DIR / f"{member_id}_{platform}_normalised_processed.csv"
-        size = len(pd.read_csv(built, usecols=[0], **READ)) if built.exists() else 0
-        say(f"build     step 4: {built.name} with {size:,} comments ({minutes:.1f} min)")
+    member_ids = sorted({u["mep"]["member_id"] for u in units})
+    for platform in platforms:
+        mine = [u for u in units if u["platform"] == platform]
+        ids = sorted({u["mep"]["member_id"] for u in mine})
+        to_clean = sorted({u["path"] for u in mine} | {p for u in mine for p in u["others"]}, key=str)
+        if "clean" in todo:
+            staged = run_dir / "cleaned" / platform
+            minutes = run("clean", run_dir, [PY, ROOT / "scripts" / "run_notebook.py", PREPROCESS_NB],
+                          env={"YT_PROJECT_DIR": str(ROOT), "STAGE": "clean", "RUN_PLATFORMS": platform, "ONLY_FILES": "|".join(p.name for p in to_clean),
+                               "CLEAN_OUT_DIR": str(staged)})
+            say(f"clean     {platform}: step 1 on {len(to_clean)} file(s) ({minutes:.1f} min); replacing these MEPs' rows in the cleaned files ...")
+            for kind in ("cleaned", "not_usable"):
+                target = CLEANED / f"{platform}_comments_{kind}.csv"
+                removed, added = replace_members_rows(target, staged / target.name, ids)
+                say(f"          {target.name}: {removed:,} old rows out, {added:,} in")
+        if "cap" in todo:
+            minutes = run("cap", run_dir, ["bash", ROOT / "scripts" / "normalize_v2.sh", platform])
+            say(f"cap       step 3 for {platform} ({minutes:.1f} min)")
+        if "tag" in todo:
+            before = sum(1 for _ in open(TAGS / f"{platform}.csv", encoding="utf-8")) if (TAGS / f"{platform}.csv").exists() else 0
+            minutes = run("tag", run_dir, [PY, ROOT / "5_member_analysis" / "audit" / "tag_comments.py"],
+                          env={"TAG_PLATFORMS": platform, "TAG_MEMBERS": ",".join(ids)})
+            after = sum(1 for _ in open(TAGS / f"{platform}.csv", encoding="utf-8"))
+            say(f"tag       step 2 for {platform}: {after - before:,} comments tagged ({minutes:.1f} min)")
+        if "build" in todo:
+            minutes = run("build", run_dir, [PY, ROOT / "scripts" / "run_notebook.py", PREPROCESS_NB],
+                          env={"YT_PROJECT_DIR": str(ROOT), "STAGE": "build", "RUN_PLATFORMS": platform, "ONLY_MEMBERS": ",".join(ids)})
+            say(f"build     step 4 for {platform}: {len(ids)} member file(s) ({minutes:.1f} min)")
 
     if "cluster" in todo:
         for name in ("clusters.csv", "member_analysis.csv"):   # rewritten whole by step 5: a copy, just in case
             if (CLUSTERING / name).exists():
                 shutil.copy2(CLUSTERING / name, run_dir / f"before_{name}")
-        card_json = CLUSTERING / "members" / f"{member_id}.json"
-        before = card_json.stat().st_mtime if card_json.exists() else 0
-        minutes = run("cluster", run_dir, [PY, CLUSTERING / "run_clustering.py", "--members", member_id])
+        cards = {m: CLUSTERING / "members" / f"{m}.json" for m in member_ids}
+        before = {m: (p.stat().st_mtime if p.exists() else 0) for m, p in cards.items()}
+        minutes = run("cluster", run_dir, [PY, CLUSTERING / "run_clustering.py", "--members", ",".join(member_ids)])
         log = (run_dir / "cluster.log").read_text(encoding="utf-8", errors="replace")
-        unchanged = "finished already (SKIP_DONE)" in log   # the same file added again: step 5 rightly keeps the earlier results
-        if not unchanged and (not card_json.exists() or card_json.stat().st_mtime <= before):
-            why = "fewer than 30 usable comments" if "fewer than" in log and member_id in log else "see the log"
-            stop(f"step 5 didn't produce new results for {member_id} ({why}): {run_dir / 'cluster.log'}")
-        if unchanged:
-            say(f"cluster   step 5: this MEP's comments are the same as last time, so their themes and card are kept ({minutes:.1f} min)")
-        else:
-            themes = pd.read_csv(CLUSTERING / "clusters.csv", usecols=["member_id", "platform"], **READ)
-            mine = themes[themes["member_id"] == member_id]["platform"].value_counts().to_dict()
-            say(f"cluster   step 5: themes per platform {mine}; card {CLUSTERING.relative_to(ROOT)}/cards/{member_id}_card.pdf ({minutes:.1f} min)")
+        skipped = "finished already (SKIP_DONE)" in log
+        stale = [m for m, p in cards.items() if not p.exists() or (p.stat().st_mtime <= before[m] and not skipped)]
+        if stale:
+            stop(f"step 5 didn't produce new results for {', '.join(stale)} (fewer than 30 usable comments? see {run_dir / 'cluster.log'})")
+        say(f"cluster   step 5 for {len(member_ids)} MEP(s) ({minutes:.1f} min); cards in {CLUSTERING.relative_to(ROOT)}/cards/")
 
     if "posts" in todo:
-        posts = added_data.posts_from_comments(platform, source, mep, a.keep_unverified)
-        url = posts[0]["source_url"] if posts else (account if platform != "instagram" else f"https://www.instagram.com/{account}/")
-        added_data.save_added(mep["mep_id"], platform, url, posts, source.name)
-        changes = added_data.apply_accounts()
-        out_n, in_n = added_data.apply_posts(platform)
-        dates = sorted(p["post_created_at_utc"][:10] for p in posts if p["post_created_at_utc"])
-        say(f"posts     {in_n:,} posts of {url} ({dates[0]} to {dates[-1]}) into {added_data.POST_FILES[platform].name}"
-            + (f", in place of {out_n:,} earlier rows" if out_n else "") if dates else f"posts     no posts found in {source.name}")
-        for line in changes:
+        for u in [u for u in units if u["platform"] in added_data.POST_FILES]:
+            mep, platform = u["mep"], u["platform"]
+            posts = added_data.posts_from_comments(platform, u["path"], mep, a.keep_unverified)   # the merged file: every post
+            account = u["account"]
+            url = posts[0]["source_url"] if posts else (account if platform != "instagram" else f"https://www.instagram.com/{account}/")
+            added_data.save_added(mep["mep_id"], platform, url, posts, u["source"].name)
+            say(f"posts     {len(posts):,} posts of {url} ({mep['full_name']})")
+        for line in added_data.apply_accounts():
             say(f"          member list: {line}")
+        for platform in sorted({u["platform"] for u in units} & set(added_data.POST_FILES)):
+            out_n, in_n = added_data.apply_posts(platform)
+            say(f"          {added_data.POST_FILES[platform].name}: {in_n:,} posts in" + (f", in place of {out_n:,} earlier rows" if out_n else ""))
+        if any(u["platform"] not in added_data.POST_FILES for u in units):
+            say("posts     TikTok / LinkedIn / YouTube: their own posts arrive through scripts/add_posts.py, not with comments")
 
     if "dashboard" in todo:
         minutes = 0
@@ -467,11 +558,13 @@ def main():
     note = unfinished_note(started)
     if note:
         say(note)
+    mep_ids = ",".join(sorted({u["mep"]["mep_id"] for u in units}))
     say(f"\nDone in {(time.time() - started) / 60:.0f} min. Logs: {run_dir.relative_to(ROOT)}/")
-    say(f"Card: {CLUSTERING / 'cards' / f'{member_id}_card.pdf'}")
     say("Put it live (the dashboard code is unchanged, so only the data goes up):")
     say(f'  cd "{ROOT}"')
     say("  " + DEPLOY.format(version=next_version()))
+    say("Then MAIA's database, for these MEPs (check first; the vector gate stops it on any gap):")
+    say(f'  cd "{ROOT.parent / "maia" / "maia-ingest"}" && DATABASE_URL=... ../.venv/bin/python -m maia_ingest --delta --members {mep_ids} --embed openai --check')
 
 
 if __name__ == "__main__":
