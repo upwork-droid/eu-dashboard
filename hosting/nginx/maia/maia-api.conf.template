@@ -22,5 +22,8 @@ location /api/ {
     proxy_connect_timeout 30s;   # maia-be scales to 0: the first question after a quiet spell waits for an instance (~20 s)
     proxy_read_timeout 90s;
     proxy_send_timeout 90s;
-    client_max_body_size 64k;
+    # every turn of a conversation goes with each question (no turn limit, 3 Dec 2026: older turns as compact memories, lists as
+    # ids); at 64k a long investigation was refused here before maia-be could fit it. maia-be's test_a_long_chat_fits_the_request_limits
+    # checks a 40-turn chat, each answer listing every MEP, against this number
+    client_max_body_size 1m;
 }

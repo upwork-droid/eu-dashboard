@@ -107,7 +107,8 @@ gcloud run deploy "$SERVICE" \
   --set-secrets "$SECRETS" \
   --port 8080 \
   --memory 512Mi --cpu 1 --concurrency 80 \
-  --timeout 120 \
+  `# 300 s: MAIA answers stream through here and have no length cap (4 Dec 2026); billed only for the time used` \
+  --timeout 300 \
   --min-instances "$MIN_INSTANCES" --max-instances 3 \
   $NETWORK_ARGS \
   $REVISION_ARGS
