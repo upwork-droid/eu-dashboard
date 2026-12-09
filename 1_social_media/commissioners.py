@@ -7,7 +7,7 @@
                                         found from its account link (the name when the link isn't listed: it stops instead)
   scripts/add_posts.py                 takes their posts like an MEP's (merge, post files, topics, dashboard); MAIA leaves
                                         them out until the MAIA step (ids(): the printed MAIA commands skip them)
-  2_dashboard/build_map.py             the Commissioners view: their posts counted by account link, over the MEPs' period
+  2_dashboard/build_map.py             the Commissioners view: their posts counted by account link, over their own period and timeline
 
 The EP member list (All_MEPs/EU_Parliament_all_MEPs_enriched.csv) stays MEPs only: nothing that counts MEPs sees them.
 Standard library only (build_map.py runs with plain python3).

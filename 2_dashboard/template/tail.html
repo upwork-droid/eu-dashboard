@@ -41,11 +41,11 @@ g.faded .keyring { display: none; }
 .timeline .top { display: flex; justify-content: space-between; align-items: baseline; }
 .timeline .top strong { font-size: 14.5px; }
 .timeline .vals { font: 13.5px var(--f-mono); color: var(--ink-2); }
-#tHist { width: 100%; height: 44px; display: block; }
-#tHist rect.in-fb { fill: var(--fb); } #tHist rect.in-ig { fill: var(--ig); } #tHist rect.in-yt { fill: var(--yt); } #tHist rect.in-x { fill: var(--x); } #tHist rect.in-li { fill: var(--li); } #tHist rect.in-tt { fill: var(--tt); }
+#tHist, #ctHist { width: 100%; height: 44px; display: block; }
+:is(#tHist, #ctHist) rect.in-fb { fill: var(--fb); } :is(#tHist, #ctHist) rect.in-ig { fill: var(--ig); } :is(#tHist, #ctHist) rect.in-yt { fill: var(--yt); } :is(#tHist, #ctHist) rect.in-x { fill: var(--x); } :is(#tHist, #ctHist) rect.in-li { fill: var(--li); } :is(#tHist, #ctHist) rect.in-tt { fill: var(--tt); }
 .dot.yt { fill: var(--yt); } .dot.x { fill: var(--x); } .dot.li { fill: var(--li); } .dot.tt { fill: var(--tt); }
-#tHist rect.out { fill: var(--line); }
-#tFill { background: var(--ink); }
+:is(#tHist, #ctHist) rect.out { fill: var(--line); }
+#tFill, #ctFill { background: var(--ink); }
 .tmonths { position: relative; height: 14px; font: 11.5px var(--f-mono); color: var(--ink-3); }
 .tmonths span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .tmonths span.l { transform: none; } .tmonths span.r { transform: translateX(-100%); }
@@ -355,7 +355,22 @@ details.tbl[open] summary { margin-bottom: 10px; }
   </div>
 
   <aside class="rail">
-    <div class="sec" id="comPanel"></div>
+    <div class="sec" id="comPanel">
+      <div class="maphead"><div class="headrow"><h1><span>European Commission · 2024–2029</span>College of Commissioners</h1></div>
+        <p>One Commissioner per member state, each country coloured by the Commissioner's European political family. Click a country or a name for the card.</p></div>
+      <!-- the Commissioners' own timeline (their posts are collected over a longer period than the MEPs'): it sets the weeks every Commissioner card counts.
+           Outside #comBody, so dragging it isn't cut off when the list or card is drawn again -->
+      <div class="timeline" id="comTimeline" style="margin-bottom:10px">
+        <div class="top"><strong>Timeline</strong><span class="vals" id="ctVals"></span></div>
+        <svg id="ctHist" viewBox="0 0 340 44" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="dual"><div class="track"></div><div class="fill" id="ctFill"></div>
+          <input type="range" id="ctLo" min="0" max="0" value="0" aria-label="Commissioners' timeline start week">
+          <input type="range" id="ctHi" min="0" max="0" value="0" aria-label="Commissioners' timeline end week"></div>
+        <div class="tmonths" id="ctMonths"></div>
+        <div class="note" id="ctNote"></div>
+      </div>
+      <div id="comBody"></div>
+    </div>
     <div class="fbar" id="fbar" hidden><div class="fchips" id="fchips"></div><button class="btn reset" id="resetAll">Reset all</button></div>
     <div class="sec">
       <div class="maphead">
@@ -453,6 +468,11 @@ const dfmt = d => d.getUTCDate() + " " + MON[d.getUTCMonth()], dfmtY = d => dfmt
 const span = (a, b) => a.getUTCFullYear() === b.getUTCFullYear() ? `${dfmt(a)} – ${dfmtY(b)}` : `${dfmtY(a)} – ${dfmtY(b)}`;
 const wSpan = w => span(new Date(Date.parse(w[0])), new Date(Date.parse(w[1])));
 document.getElementById("periodLbl").textContent = span(new Date(T0), new Date(LAST));
+// the Commissioners' own period (build_map.py: from their first collected post to their last, unless config.json fixes it), in their own weeks
+const CP = META.commPeriod || { start: START, end: END };
+const CT0 = Date.parse(CP.start), CLAST = Date.parse(CP.end), CNW = Math.max(1, Math.floor((CLAST - CT0) / 864e5 / 7) + 1);
+// one timeline's weeks: the MEPs' or the Commissioners' (a card takes its member's: tlOf)
+const mkTL = (t0, last, nw, sel) => ({ t0, last, nw, sel, ws: i => new Date(t0 + i * 7 * 864e5), we: i => new Date(i === nw - 1 ? last : Math.min(t0 + (i * 7 + 6) * 864e5, last)) });
 const sumW = (a, t0, t1) => { let s = 0; if (a) for (let i = t0; i <= t1 && i < a.length; i++) s += a[i]; return s; };
 function applyWindow() {
   const [t0, t1] = state.t;
@@ -484,6 +504,8 @@ PEOPLE.forEach((p, i) => { p.id = i; p.cm = p.cm || []; p.br = p.br || {}; p.br.
 // ---------- state
 let maxFB = d3.max(PEOPLE, d => d.fbp + (d.fbx || 0)) || 0, maxIG = d3.max(PEOPLE, d => d.igp + (d.igx || 0)) || 0, maxYT = d3.max(PEOPLE, d => d.ytp + (d.ytx || 0)) || 0, maxX = d3.max(PEOPLE, d => d.xp + (d.xx || 0)) || 0, maxLI = d3.max(PEOPLE, d => d.lip + (d.lix || 0)) || 0, maxTT = d3.max(PEOPLE, d => d.ttp + (d.ttx || 0)) || 0;   // full-period post counts
 const state = { t: [0, NW - 1], measure: "posts", gov: "", fb: [0, maxFB], ig: [0, maxIG], yt: [0, maxYT], x: [0, maxX], li: [0, maxLI], tt: [0, maxTT], acct: "", party: "", committee: "", role: "", metric: "both", sel: null, region: null, pSort: "posts", pick: null };   // pick = members sent from the Data export page
+state.ct = [0, CNW - 1];   // the Commissioners' timeline: their own weeks
+const TL = { mep: mkTL(T0, LAST, NW, () => state.t), com: mkTL(CT0, CLAST, CNW, () => state.ct) }, tlOf = p => p && p.com ? TL.com : TL.mep;
 const isLead = c => c.role === "Chair" || c.role === "Vice-Chair";
 function passCommittee(p) {
   if (!state.committee && !state.role) return true;
@@ -735,18 +757,23 @@ const tLo = document.getElementById("tLo"), tHi = document.getElementById("tHi")
 tLo.max = tHi.max = NW - 1; tHi.value = NW - 1;
 const weekTotals = d3.range(NW).map(i => ({ i,
   fb: d3.sum(PEOPLE, p => (p.wfp && p.wfp[i]) || 0), ig: d3.sum(PEOPLE, p => (p.wip && p.wip[i]) || 0), yt: d3.sum(PEOPLE, p => (p.wyp && p.wyp[i]) || 0), x: d3.sum(PEOPLE, p => (p.wxp && p.wxp[i]) || 0), li: d3.sum(PEOPLE, p => (p.wlp && p.wlp[i]) || 0), tt: d3.sum(PEOPLE, p => (p.wtp && p.wtp[i]) || 0) }));
-const histG = d3.select("#tHist").selectAll("g").data(weekTotals).join("g");
-histG.append("rect").attr("class", "b-tt");
-histG.append("rect").attr("class", "b-li");
-histG.append("rect").attr("class", "b-x");
-histG.append("rect").attr("class", "b-yt");
-histG.append("rect").attr("class", "b-ig");
-histG.append("rect").attr("class", "b-fb");
-histG.append("title").text(d => `${dfmt(weekStart(d.i))} – ${dfmt(weekEnd(d.i))}: ${fmt(d.fb)} FB, ${fmt(d.ig)} IG, ${fmt(d.x)} X posts, ${fmt(d.li)} LinkedIn posts, ${fmt(d.yt)} YT videos, ${fmt(d.tt)} TikTok videos`);
+// a timeline's bars, one group per week (the MEPs' and the Commissioners' timelines)
+function histBars(svg, totals, tl) {
+  const g = d3.select(svg).selectAll("g").data(totals).join("g");
+  for (const k of ["tt", "li", "x", "yt", "ig", "fb"]) g.append("rect").attr("class", "b-" + k);
+  g.append("title").text(d => `${dfmt(tl.ws(d.i))} – ${dfmt(tl.we(d.i))}: ${fmt(d.fb)} FB, ${fmt(d.ig)} IG, ${fmt(d.x)} X posts, ${fmt(d.li)} LinkedIn posts, ${fmt(d.yt)} YT videos, ${fmt(d.tt)} TikTok videos`);
+  return g;
+}
+// the weeks inside the range in colour, the rest grey
+function markHist(svg, a, b) {
+  for (const k of ["fb", "ig", "yt", "x", "li", "tt"]) d3.select(svg).selectAll("rect.b-" + k).attr("class", d => `b-${k} ` + (d.i >= a && d.i <= b ? "in-" + k : "out"));
+}
+const histG = histBars("#tHist", weekTotals, TL.mep);
 // redraw the timeline bars for the chosen platform; sqrt scale so one very busy week
 // doesn't flatten every other week. Bars always start from the baseline.
-function drawHist() {
-  const m = state.metric, bw = 340 / NW;
+function drawHist() { paintHist(histG, weekTotals, NW, state.metric); }
+function paintHist(histG, weekTotals, NW, m) {
+  const bw = 340 / NW;
   const inc = k => m === "both" || m === k;
   const val = (d, k) => inc(k) ? d[k] : 0, sum = d => val(d, "fb") + val(d, "ig") + val(d, "yt") + val(d, "x") + val(d, "li") + val(d, "tt");
   const ys = d3.scaleSqrt().domain([0, d3.max(weekTotals, sum) || 1]).range([0, 42]);
@@ -761,11 +788,12 @@ function drawHist() {
   histG.select(".b-fb").attr("x", x).attr("width", bw - 2).attr("y", d => 44 - ys(sum(d))).attr("height", d => h(d, "fb"));
 }
 drawHist();
-function drawMonths() {
+function drawMonths() { layMonths(document.getElementById("tMonths"), T0, LAST, NW); }
+function layMonths(months, T0, LAST, NW) {
   // a label at the start of every month, or of every 2nd, 3rd, 4th or 6th: the first spacing whose labels, as laid out, don't touch
   // (by month count alone, 13 months in the narrow sidebar ran together: "OctNov", "DecJan ’26Feb", 30 Nov 2026). The year goes on
   // the first label of each year, so it stays when January is skipped; the labels at the ends stay inside the strip
-  const months = document.getElementById("tMonths"), d0 = new Date(T0), d1 = new Date(LAST);
+  const d0 = new Date(T0), d1 = new Date(LAST);
   const n = (d1.getUTCFullYear() - d0.getUTCFullYear()) * 12 + d1.getUTCMonth() - d0.getUTCMonth();
   const lay = step => {
     months.textContent = "";
@@ -789,21 +817,16 @@ function drawMonths() {
   [1, 2, 3, 4, 6].find(lay) || lay(12);
 }
 drawMonths();
-let monthsW = 0;   // the sidebar changes width with the window: the labels are laid out again
-new ResizeObserver(() => { const w = document.getElementById("tMonths").clientWidth; if (w && w !== monthsW) { monthsW = w; drawMonths(); } })
-  .observe(document.getElementById("tMonths"));
+// the sidebar changes width with the window (and a hidden timeline gets one when shown): the labels are laid out again
+function relayOnResize(id, draw) { let w0 = 0; const el = document.getElementById(id); new ResizeObserver(() => { const w = el.clientWidth; if (w && w !== w0) { w0 = w; draw(); } }).observe(el); }
+relayOnResize("tMonths", drawMonths);
 function syncTimeline(from) {
   let a = +tLo.value, b = +tHi.value;
   if (a > b) { if (from === tLo) tLo.value = a = b; else tHi.value = b = a; }
   state.t = [a, b];
   const f = document.getElementById("tFill"); f.style.left = (a / (NW - 1) * 100) + "%"; f.style.width = ((b - a) / (NW - 1) * 100) + "%";
   document.getElementById("tVals").textContent = span(weekStart(a), weekEnd(b));   // with the years: the period spans two (30 Nov 2026)
-  d3.selectAll("#tHist rect.b-fb").attr("class", d => "b-fb " + (d.i >= a && d.i <= b ? "in-fb" : "out"));
-  d3.selectAll("#tHist rect.b-ig").attr("class", d => "b-ig " + (d.i >= a && d.i <= b ? "in-ig" : "out"));
-  d3.selectAll("#tHist rect.b-yt").attr("class", d => "b-yt " + (d.i >= a && d.i <= b ? "in-yt" : "out"));
-  d3.selectAll("#tHist rect.b-x").attr("class", d => "b-x " + (d.i >= a && d.i <= b ? "in-x" : "out"));
-  d3.selectAll("#tHist rect.b-li").attr("class", d => "b-li " + (d.i >= a && d.i <= b ? "in-li" : "out"));
-  d3.selectAll("#tHist rect.b-tt").attr("class", d => "b-tt " + (d.i >= a && d.i <= b ? "in-tt" : "out"));
+  markHist("#tHist", a, b);
   applyWindow();
   // slider ranges follow the window: the most anyone posted in these weeks
   maxFB = d3.max(PEOPLE, p => p.fbp) || 0; maxIG = d3.max(PEOPLE, p => p.igp) || 0; maxYT = d3.max(PEOPLE, p => p.ytp) || 0; maxX = d3.max(PEOPLE, p => p.xp) || 0; maxLI = d3.max(PEOPLE, p => p.lip) || 0; maxTT = d3.max(PEOPLE, p => p.ttp) || 0;
@@ -813,7 +836,8 @@ tLo.addEventListener("input", () => { syncTimeline(tLo); render(); });
 tHi.addEventListener("input", () => { syncTimeline(tHi); render(); });
 function resetTimeline() { tLo.value = 0; tHi.value = NW - 1; syncTimeline(); }
 syncTimeline();
-const periodLabel = () => state.t[0] === 0 && state.t[1] === NW - 1 ? span(new Date(T0), new Date(LAST)) : span(weekStart(state.t[0]), weekEnd(state.t[1]));
+// the chosen weeks as dates, on the MEPs' timeline or (for a Commissioner's card) on the Commissioners'
+const periodLabel = (tl = TL.mep) => { const [a, b] = tl.sel(); return a === 0 && b === tl.nw - 1 ? span(new Date(tl.t0), new Date(tl.last)) : span(tl.ws(a), tl.we(b)); };
 document.querySelectorAll("#measure button").forEach(b => b.addEventListener("click", () => setMeasure(b.dataset.m)));
 function setMeasure(m) { state.measure = m; document.querySelectorAll("#measure button").forEach(x => x.setAttribute("aria-pressed", x.dataset.m === m)); render(); }
 
@@ -1043,15 +1067,16 @@ function renderDetail(vis) {
 }
 
 function sparkHTML(p) {
+  const tl = tlOf(p), NW = tl.nw, weekStart = tl.ws;   // a Commissioner's card: the Commissioners' weeks
   const f = p.wfp || [], g = p.wip || [], yv = p.wyp || [], xv = p.wxp || [], lv = p.wlp || [], tv = p.wtp || [];
   const vals = d3.range(NW).map(i => (f[i] || 0) + (g[i] || 0) + (yv[i] || 0) + (xv[i] || 0) + (lv[i] || 0) + (tv[i] || 0));
   const mx = d3.max(vals) || 0;
   const sx = [["Facebook", p.fbx, "posts", p.wfp], ["Instagram", p.igx, "posts", p.wip], ["YouTube", p.ytx, "videos", p.wyp], ["X", p.xx, "posts", p.wxp], ["LinkedIn", p.lix, "posts", p.wlp], ["TikTok", p.ttx, "videos", p.wtp]].filter(x => x[1] > 0);
   const pend = (p.nc || []).filter(k => !sx.some(x => x[0] === k));
-  const nc = (sx.length ? `<div class="note">${sx.map(x => `${x[0]}: ${fmt(x[1])} ${x[2]}${d3.sum(x[3] || []) ? ` of ${fmt(d3.sum(x[3]) + x[1])}` : ""}`).join(", ")} (${span(new Date(T0), new Date(LAST))}) are counted without dates, so they are not in the weekly chart.</div>` : "")
+  const nc = (sx.length ? `<div class="note">${sx.map(x => `${x[0]}: ${fmt(x[1])} ${x[2]}${d3.sum(x[3] || []) ? ` of ${fmt(d3.sum(x[3]) + x[1])}` : ""}`).join(", ")} (${span(new Date(tl.t0), new Date(tl.last))}) are counted without dates, so they are not in the weekly chart.</div>` : "")
     + (pend.length ? `<div class="note">Not yet collected: ${pend.join(", ")}. These accounts are listed but their posts aren't in the data yet.</div>` : "");
   if (!mx) return nc || `<div class="note">No posts or videos found on Facebook, Instagram, X, LinkedIn, YouTube or TikTok for this period.</div>`;
-  const bw = 340 / NW, y = v => v / mx * 40, [a, b] = state.t;
+  const bw = 340 / NW, y = v => v / mx * 40, [a, b] = tl.sel();
   const bars = d3.range(NW).map(i => { const hf = y(f[i] || 0), hg = y(g[i] || 0), hy = y(yv[i] || 0), hx = y(xv[i] || 0), hl = y(lv[i] || 0), ht = y(tv[i] || 0), cls = i >= a && i <= b ? "" : ' class="out"', x = i * bw + 1;
     return `<g${cls}><title>${dfmt(weekStart(i))}: ${f[i] || 0} FB, ${g[i] || 0} IG, ${xv[i] || 0} X posts, ${lv[i] || 0} LinkedIn posts, ${yv[i] || 0} YT videos, ${tv[i] || 0} TikTok videos</title>`
       + `<rect x="${x}" width="${bw - 2}" y="${44 - ht}" height="${ht}" fill="var(--tt)"/>`
@@ -1096,7 +1121,7 @@ function cardHTML(p) {
     ${tasks}
     ${p.com ? "" : `<div><div class="lbl" style="margin-bottom:6px">Committees${cms.length ? ` (${cms.length})` : ""}</div>${cmHTML}</div>`}
     ${bgH}
-    <div class="lbl" style="margin-top:4px">Social media, ${periodLabel()}</div>
+    <div class="lbl" style="margin-top:4px">Social media, ${periodLabel(tlOf(p))}</div>
     ${sparkHTML(p)}
     <div class="stats">
       <div class="stat"><div class="h"><i style="background:var(--fb)"></i>Facebook</div><dl>
@@ -1335,6 +1360,40 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 // ---------- Commissioners view: the same map, one block per member state with its Commissioner's name (no dots)
 const COMM = (META.comm || []), comBy = new Map(COMM.map(c => [c.ms, c]));
+// ---------- the Commissioners' timeline: their own weeks (CT0 .. CLAST); the range sets what every Commissioner card counts
+const comPosts = c => c.fbp + c.igp + c.ytp + c.xp + c.lip + c.ttp;
+function applyComWindow() {
+  const [t0, t1] = state.ct;
+  for (const c of COMM) {
+    c.fbp = sumW(c.wfp, t0, t1); c.fbr = sumW(c.wfr, t0, t1); c.igp = sumW(c.wip, t0, t1); c.igr = sumW(c.wir, t0, t1);
+    c.ytp = sumW(c.wyp, t0, t1); c.ytr = sumW(c.wyr, t0, t1); c.xp = sumW(c.wxp, t0, t1); c.xr = sumW(c.wxr, t0, t1);
+    c.lip = sumW(c.wlp, t0, t1); c.lir = sumW(c.wlr, t0, t1); c.ttp = sumW(c.wtp, t0, t1); c.ttr = sumW(c.wtr, t0, t1);
+  }
+}
+const ctLo = document.getElementById("ctLo"), ctHi = document.getElementById("ctHi");
+ctLo.max = ctHi.max = CNW - 1; ctHi.value = CNW - 1;
+const comWeeks = d3.range(CNW).map(i => ({ i,
+  fb: d3.sum(COMM, c => (c.wfp && c.wfp[i]) || 0), ig: d3.sum(COMM, c => (c.wip && c.wip[i]) || 0), yt: d3.sum(COMM, c => (c.wyp && c.wyp[i]) || 0), x: d3.sum(COMM, c => (c.wxp && c.wxp[i]) || 0), li: d3.sum(COMM, c => (c.wlp && c.wlp[i]) || 0), tt: d3.sum(COMM, c => (c.wtp && c.wtp[i]) || 0) }));
+paintHist(histBars("#ctHist", comWeeks, TL.com), comWeeks, CNW, "both");   // all platforms (the MEP platform buttons are hidden in this view)
+const drawComMonths = () => layMonths(document.getElementById("ctMonths"), CT0, CLAST, CNW);
+drawComMonths(); relayOnResize("ctMonths", drawComMonths);
+const comAll = d3.sum(COMM, comPosts);
+document.getElementById("ctNote").textContent = comAll
+  ? `The Commissioners' own period, from their first collected post to their last: ${span(new Date(CT0), new Date(CLAST))} (MEPs: ${span(new Date(T0), new Date(LAST))}).`
+  : "No Commissioner posts in this build.";
+if (!comAll) document.getElementById("comTimeline").querySelectorAll("svg, .dual, .tmonths").forEach(e => e.style.display = "none");
+function syncComTimeline(from) {
+  let a = +ctLo.value, b = +ctHi.value;
+  if (a > b) { if (from === ctLo) ctLo.value = a = b; else ctHi.value = b = a; }
+  state.ct = [a, b];
+  const f = document.getElementById("ctFill"); f.style.left = (a / Math.max(1, CNW - 1) * 100) + "%"; f.style.width = ((b - a) / Math.max(1, CNW - 1) * 100) + "%";
+  document.getElementById("ctVals").textContent = span(TL.com.ws(a), TL.com.we(b));
+  markHist("#ctHist", a, b);
+  applyComWindow();
+}
+ctLo.addEventListener("input", () => { syncComTimeline(ctLo); render(); });
+ctHi.addEventListener("input", () => { syncComTimeline(ctHi); render(); });
+syncComTimeline();
 // labels moved off small or crowded countries, with a leader line: [dx, dy] in map units
 const COM_OFF = { Luxembourg: [-92, 10], Belgium: [-70, -12], Netherlands: [-44, -28], Malta: [-44, 2], Cyprus: [0, -18], Slovenia: [-48, 22],
   Croatia: [-14, 36], Austria: [-6, 8], Czechia: [0, -4], Slovakia: [12, -10], Hungary: [8, 6], Denmark: [-30, -6], Estonia: [26, -8], Latvia: [32, 0], Lithuania: [32, 6] };
@@ -1371,13 +1430,11 @@ function renderCom() {
   });
   if (state.com) msPaths.filter(f => f.properties.name === state.com).raise();
   gCom.selectAll("text").classed("sel", d => d.ms === state.com);
-  const el = document.getElementById("comPanel"), c = state.com && comBy.get(state.com);
-  const head = `<div class="maphead"><div class="headrow"><h1><span>European Commission · 2024–2029</span>College of Commissioners</h1></div>
-    <p>One Commissioner per member state, each country coloured by the Commissioner's European political family. Click a country or a name for the card.</p></div>`;
+  const el = document.getElementById("comBody"), c = state.com && comBy.get(state.com);   // the heading and timeline above stay put (#comPanel)
   if (c) {
     const nMep = PEOPLE.filter(p => p.ms === c.ms).length;
     // the same card as an MEP's (photo, background, education, previous posts, social media panels, links)
-    el.innerHTML = `${head}${cardHTML(c)}
+    el.innerHTML = `${cardHTML(c)}
       ${nMep ? `<button class="pglink" id="comMeps" style="width:100%;margin-top:14px;text-align:left;cursor:pointer;background:none;font-family:inherit">MEPs from ${esc(c.ms)}: ${nMep} →<small>Switch to the MEP map for this member state</small></button>` : ""}`;
     el.querySelector(".back").addEventListener("click", () => { state.com = null; render(); });
     const m = el.querySelector("#comMeps"); if (m) m.addEventListener("click", () => { const ms = c.ms; setView("mep"); selectRegion(ms); document.getElementById("detail").scrollIntoView({ behavior: "smooth" }); });
@@ -1385,8 +1442,8 @@ function renderCom() {
   }
   const tiers = [["President", c => c.role === "President"], ["High Representative / Vice-President", c => /^High Rep/.test(c.role)],
     ["Executive Vice-Presidents", c => /^Executive/.test(c.role)], ["Commissioners", c => !/^(President|High Rep|Executive)/.test(c.role)]];
-  el.innerHTML = head + (COMM.length ? tiers.map(([h, t]) => { const l = COMM.filter(t); return l.length ? `<div class="lbl" style="margin-top:6px">${h}${l.length > 1 ? ` (${l.length})` : ""}</div>
-    <div class="list">${l.map(c => `<button class="item" data-ms="${esc(c.ms)}">${c.img ? `<img class="av" src="${c.img}" alt="" style="box-shadow:0 0 0 2px var(${c.col})">` : `<span class="rk"><span class="sw" style="background:var(${c.col})"></span></span>`}<span class="nm">${esc(c.n)}<small${c.tob ? ' style="color:var(--accent)"' : ""}>${esc(c.pf)}${c.tob ? " · tobacco file" : ""}</small></span><span class="v">${esc(c.ms)}</span></button>`).join("")}</div>` : ""; }).join("")
+  el.innerHTML = (COMM.length ? tiers.map(([h, t]) => { const l = COMM.filter(t); return l.length ? `<div class="lbl" style="margin-top:6px">${h}${l.length > 1 ? ` (${l.length})` : ""}</div>
+    <div class="list">${l.map(c => `<button class="item" data-ms="${esc(c.ms)}">${c.img ? `<img class="av" src="${c.img}" alt="" style="box-shadow:0 0 0 2px var(${c.col})">` : `<span class="rk"><span class="sw" style="background:var(${c.col})"></span></span>`}<span class="nm">${esc(c.n)}<small${c.tob ? ' style="color:var(--accent)"' : ""}>${esc(c.pf)}${c.tob ? " · tobacco file" : ""}${comAll ? ` · ${fmt(comPosts(c))} post${comPosts(c) === 1 ? "" : "s"}` : ""}</small></span><span class="v">${esc(c.ms)}</span></button>`).join("")}</div>` : ""; }).join("")
     : `<div class="empty-state"><div class="lbl">No Commissioners listed</div><p>Add them in 2_dashboard/data/commissioners.csv and rebuild.</p></div>`);
   el.querySelectorAll(".item[data-ms]").forEach(b => b.addEventListener("click", () => { state.com = b.dataset.ms; render(); if (innerWidth <= 900) el.scrollIntoView({ behavior: "smooth" }); }));
 }

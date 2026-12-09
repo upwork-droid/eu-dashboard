@@ -17,6 +17,9 @@
   "_windows": "The two periods compared on the Top MEPs page and in the Data export. Empty dates = the first 91 days / the last 91 days of the period. First window from 1 Nov 2025: Facebook, X and TikTok start in Nov, Instagram, LinkedIn and YouTube in (part of) Oct, so Nov–Jan compares every platform over the same full months.",
 
   "commissioner_posts": false,
+  "commissioner_period_start": "",
+  "commissioner_period_end": "",
+  "_commissioner_period": "the Commissioners' own period (YYYY-MM-DD); empty = from their first collected post to their last. The MEPs' period is separate (period_start / period_end).",
   "_commissioner_posts": "true shows the Commissioners' posts (loaded 9 Dec 2026, 1_social_media/commissioners.py) on their cards; false leaves them out of the build (the default), so a deploy carries none until they go live. Either way no MEP number changes.",
 
   "meps_sheet": "1_social_media/All_MEPs/EU_Parliament_all_MEPs_enriched.csv",

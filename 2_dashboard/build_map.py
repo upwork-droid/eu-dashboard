@@ -235,20 +235,24 @@ def post_rows(k):
 POSTS, SEEN, HAVE = {}, {}, {}
 for k, _ in PLAT: POSTS[k], SEEN[k], HAVE[k] = post_rows(k)
 
-# the Commissioners' accounts (data/commissioners.csv; their posts are in the same post files since 9 Dec 2026): the period's end
-# and the files' totals come from the MEPs' posts only, so adding the Commissioners' posts never moves an MEP's numbers
+# the Commissioners' accounts (data/commissioners.csv; their posts are in the same post files since 9 Dec 2026): their rows are
+# taken out of POSTS into CPOSTS, so the MEPs' period, weeks, windows and totals come from the MEPs' posts only (adding the
+# Commissioners never moves an MEP's numbers), and the Commissioners get a period and timeline of their own (below)
 COMM_KEYS = {k: {norm(r[c]) for r in read_table(os.path.join(DATA, 'commissioners.csv')) for c in (f'{u} url', f'{u} url 2') if r.get(c)}
              for k, u in (('fb', 'facebook'), ('ig', 'instagram'), ('yt', 'youtube'), ('x', 'x'), ('li', 'linkedin'), ('tt', 'tiktok'))}
 # config.json "commissioner_posts": false (the default) leaves their posts out of the build: their cards show "Not yet collected" as
 # before they were loaded, while the posts stay in the files (the user, 9 Dec 2026: the Commissioners go live later, on their own)
-SHOW_COMM = bool(CFG.get('commissioner_posts'))
-if not SHOW_COMM:
-    for k, _ in PLAT:
-        POSTS[k] = [row for row in POSTS[k] if row[0] not in COMM_KEYS[k]]
+SHOW_COMM = (os.environ['COMMISSIONER_POSTS'] == '1') if os.environ.get('COMMISSIONER_POSTS') else bool(CFG.get('commissioner_posts'))
+# (COMMISSIONER_POSTS=1 for one build only: hosting/commissioners_pod.sh builds its own image that way, then rebuilds without)
+CPOSTS = {}
+for k, _ in PLAT:
+    CPOSTS[k] = [row for row in POSTS[k] if row[0] in COMM_KEYS[k]] if SHOW_COMM else []
+    POSTS[k] = [row for row in POSTS[k] if row[0] not in COMM_KEYS[k]]
+    if not SHOW_COMM:
         SEEN[k] = SEEN[k] - COMM_KEYS[k]
 print("Commissioners' posts:", 'shown' if SHOW_COMM else 'left out (config.json commissioner_posts: false)')
-T0 =datetime.date.fromisoformat(CFG.get('period_start') or '2026-01-01')
-_last = max((d for k, rows in POSTS.items() for key, d, _ in rows if d >= T0 and key not in COMM_KEYS[k]), default=None)
+T0 = datetime.date.fromisoformat(CFG.get('period_start') or '2026-01-01')
+_last = max((d for rows in POSTS.values() for _, d, _ in rows if d >= T0), default=None)
 END = datetime.date.fromisoformat(CFG['period_end']) if CFG.get('period_end') else (_last or max(datetime.date.today(), T0))
 NW = (END - T0).days // 7 + 1                       # weekly buckets from period_start; the last bar ends at END
 def windows_cfg():
@@ -260,16 +264,31 @@ def windows_cfg():
     return pre, rec, [a.get('label') or 'First 3 months', b.get('label') or 'Last 3 months']
 PRE, REC, WLABELS = windows_cfg()
 
+def aggregate(rows, t0, end, nw, pre, rec):
+    """per account: [posts, reactions, weekly posts, weekly reactions] over t0..end, the two windows' [posts, reactions], the total"""
+    d = collections.defaultdict(lambda: [0, 0.0, [0] * nw, [0] * nw]); w = collections.defaultdict(lambda: [[0, 0.0], [0, 0.0]]); tot = 0.0
+    for key, day, v in rows:
+        if day < t0 or day > end: continue
+        i = min(nw - 1, (day - t0).days // 7)
+        d[key][0] += 1; d[key][1] += v; d[key][2][i] += 1; d[key][3][i] += round(v); tot += v
+        for j, (a, b) in enumerate((pre, rec)):
+            if a <= day <= b: w[key][j][0] += 1; w[key][j][1] += v
+    return d, w, tot
 AGG, WIN, TOTAL = {}, {}, {}
 for k, _ in PLAT:
-    d = collections.defaultdict(lambda: [0, 0.0, [0] * NW, [0] * NW]); w = collections.defaultdict(lambda: [[0, 0.0], [0, 0.0]]); tot = 0.0
-    for key, day, v in POSTS[k]:
-        if day < T0 or day > END: continue
-        i = min(NW - 1, (day - T0).days // 7)
-        d[key][0] += 1; d[key][1] += v; d[key][2][i] += 1; d[key][3][i] += round(v); tot += v if key not in COMM_KEYS[k] else 0
-        for j, (a, b) in enumerate((PRE, REC)):
-            if a <= day <= b: w[key][j][0] += 1; w[key][j][1] += v
-    AGG[k], WIN[k], TOTAL[k] = d, w, tot
+    AGG[k], WIN[k], TOTAL[k] = aggregate(POSTS[k], T0, END, NW, PRE, REC)
+
+# the Commissioners' own period and timeline (the user, 9 Dec 2026): config.json commissioner_period_start / _end, empty = the day of
+# their first / last post in the files (so it follows each delivery); their own weeks and their own first / last 3 months
+_cdays = [d for rows in CPOSTS.values() for _, d, _ in rows]
+CT0 = datetime.date.fromisoformat(CFG['commissioner_period_start']) if CFG.get('commissioner_period_start') else (min(_cdays) if _cdays else T0)
+CEND = datetime.date.fromisoformat(CFG['commissioner_period_end']) if CFG.get('commissioner_period_end') else (max(_cdays) if _cdays else END)
+CNW = (CEND - CT0).days // 7 + 1
+CPRE = (CT0, min(CEND, CT0 + datetime.timedelta(days=90)))
+CREC = (max(CT0, CEND - datetime.timedelta(days=91)), CEND)
+CAGG, CWIN = {}, {}
+for k, _ in PLAT:
+    CAGG[k], CWIN[k], _ = aggregate(CPOSTS[k], CT0, CEND, CNW, CPRE, CREC)
 
 
 # ---------------------------------------------------------------- MEPs
@@ -593,7 +612,7 @@ for r in read_table(os.path.join(DATA, 'commissioners.csv')):
     urls = {k: text(col(r, U2[k] + ' url')) for k, _ in PLAT}
     keys = {k: norm(u) for k, u in urls.items()}
     ks = {k: [x for x in dict.fromkeys([keys[k], norm(col(r, f'{U2[k]} url 2'))]) if x] for k, _ in PLAT}   # a second account, as for MEPs
-    a = {k: agg_merge(AGG[k], ks[k]) if ks[k] else None for k, _ in PLAT}
+    a = {k: agg_merge(CAGG[k], ks[k]) if ks[k] else None for k, _ in PLAT}   # on the Commissioners' own weeks (CT0 .. CEND)
     born = num(col(r, 'birth year'))
     role, pf = text(col(r, 'role')), text(col(r, 'portfolio'))
     c = {'n': name, 'ln': '', 'mep': '', 'ms': ms, 'np': text(col(r, 'national party')),
@@ -616,11 +635,12 @@ for r in read_table(os.path.join(DATA, 'commissioners.csv')):
         c[f'{k}p'], c[f'{k}r'] = (g[0], round(g[1])) if g else (0, 0)
         c[f'w{w}p'], c[f'w{w}r'] = (g[2], g[3]) if g else ([], [])
         c[f'{k}x'] = 0
-    c['pw'] = [[win_merge(WIN[k], ks[k])[j][0] if ks[k] else 0 for k, _ in PLAT] for j in (0, 1)]
-    c['rw'] = [[round(win_merge(WIN[k], ks[k])[j][1]) if ks[k] else 0 for k, _ in PLAT] for j in (0, 1)]
+    c['pw'] = [[win_merge(CWIN[k], ks[k])[j][0] if ks[k] else 0 for k, _ in PLAT] for j in (0, 1)]
+    c['rw'] = [[round(win_merge(CWIN[k], ks[k])[j][1]) if ks[k] else 0 for k, _ in PLAT] for j in (0, 1)]
     c['nc'] = [nm for k, nm in PLAT if ks[k] and not any(x in SEEN[k] for x in ks[k])]   # account listed, posts not collected yet
     COMM.append(c)
 COMM.sort(key=lambda c: c['o'])
+print(f'commissioners: their period {CT0} – {CEND} ({CNW} weeks) | first 3 months {CPRE[0]} – {CPRE[1]} | last 3 months {CREC[0]} – {CREC[1]}')
 print('commissioners', len(COMM), '| with posts in the post files:', sum(1 for c in COMM if any(c[k + 'p'] for k, _ in PLAT)), '| member states without one:', sorted({f['properties']['name'] for f in GEO['features'] if f['properties'].get('eu')} - {c['ms'] for c in COMM}) or 'none')
 
 
@@ -628,6 +648,8 @@ print('commissioners', len(COMM), '| with posts in the post files:', sum(1 for c
 used = {p['party'] for p in people}
 META = {'groups': [{'name': g[0], 'short': g[1], 'col': g[2]} for g in GROUPS] + [{'name': x, 'short': x, 'col': '--ink-3'} for x in sorted(used - {g[0] for g in GROUPS}) if x],
         'keyLevels': CFG.get('key_ring_levels') or ['EP Bureau', 'Group leadership'], 'levels': LEVELS, 'comm': COMM,
+        'commPeriod': {'start': CT0.isoformat(), 'end': CEND.isoformat(), 'pre': [d.isoformat() for d in CPRE], 'rec': [d.isoformat() for d in CREC],
+                       'labels': ['First 3 months', 'Last 3 months']},   # the Commissioners' own timeline (template: the Commissioners view)
         'noReact': [k for k, _ in PLAT if HAVE[k] and not any(v for _, _, v in POSTS[k])],
         'tbVotes': TBVOTES, 'screen': SCREEN,
         'ownPosts': [{'k': e['card'], 'name': e['name'], 'd': e['dash'], 'u': e['dash'] + 'u', 'note': e['note']} for e in OWN_POSTS.values()]}   # platforms whose post file has no reactions (X, TikTok: from the comment data)
