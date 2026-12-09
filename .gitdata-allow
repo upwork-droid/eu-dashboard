@@ -1,0 +1,2 @@
+# Not data: settings and test inputs that the no-data-in-git hook (~/.config/git/no-data-in-git.py) would otherwise stop (9 Dec 2026)
+scripts/comment_priority_rules.json

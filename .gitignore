@@ -2,9 +2,14 @@
 # hold ~60 GB of comments, the outputs are rebuilt by the scripts, and hosting/ holds the built site and credentials.
 /*
 !/.gitignore
+!/.gitdata-allow
 !/COMMENT_ANALYSIS_STEPS.md
 !/docs/
+# country_context: its code and schema only; the research, fact checks and reviews are data, never in git (9 Dec 2026)
 !/country_context/
+/country_context/*
+!/country_context/*.py
+!/country_context/SCHEMA.md
 !/scripts/
 
 # dashboard build: the scripts, settings and templates (not the built output, photos or backups)
