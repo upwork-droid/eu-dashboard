@@ -239,7 +239,15 @@ for k, _ in PLAT: POSTS[k], SEEN[k], HAVE[k] = post_rows(k)
 # and the files' totals come from the MEPs' posts only, so adding the Commissioners' posts never moves an MEP's numbers
 COMM_KEYS = {k: {norm(r[c]) for r in read_table(os.path.join(DATA, 'commissioners.csv')) for c in (f'{u} url', f'{u} url 2') if r.get(c)}
              for k, u in (('fb', 'facebook'), ('ig', 'instagram'), ('yt', 'youtube'), ('x', 'x'), ('li', 'linkedin'), ('tt', 'tiktok'))}
-T0 = datetime.date.fromisoformat(CFG.get('period_start') or '2026-01-01')
+# config.json "commissioner_posts": false (the default) leaves their posts out of the build: their cards show "Not yet collected" as
+# before they were loaded, while the posts stay in the files (the user, 9 Dec 2026: the Commissioners go live later, on their own)
+SHOW_COMM = bool(CFG.get('commissioner_posts'))
+if not SHOW_COMM:
+    for k, _ in PLAT:
+        POSTS[k] = [row for row in POSTS[k] if row[0] not in COMM_KEYS[k]]
+        SEEN[k] = SEEN[k] - COMM_KEYS[k]
+print("Commissioners' posts:", 'shown' if SHOW_COMM else 'left out (config.json commissioner_posts: false)')
+T0 =datetime.date.fromisoformat(CFG.get('period_start') or '2026-01-01')
 _last = max((d for k, rows in POSTS.items() for key, d, _ in rows if d >= T0 and key not in COMM_KEYS[k]), default=None)
 END = datetime.date.fromisoformat(CFG['period_end']) if CFG.get('period_end') else (_last or max(datetime.date.today(), T0))
 NW = (END - T0).days // 7 + 1                       # weekly buckets from period_start; the last bar ends at END
