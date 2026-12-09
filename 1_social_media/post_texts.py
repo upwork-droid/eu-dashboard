@@ -7,6 +7,7 @@ rest, then translates it. The result is a folder that scripts/add_posts.py takes
   $PY 1_social_media/post_texts.py instagram ~/Downloads/IG_MEP_full_posts.csv --limit 40 # a small test (free)
   $PY 1_social_media/post_texts.py instagram ~/Downloads/IG_MEP_full_posts.csv            # everything
   $PY 1_social_media/post_texts.py youtube                                                  # fetches the videos' texts itself
+  $PY 1_social_media/post_texts.py facebook "$HOME/Downloads/EU Commissioners/Commissioners_FB_posts_full.zip" --commissioners
   then: $PY scripts/add_posts.py <platform> <the folder it prints>
 
 Per platform:
@@ -14,6 +15,9 @@ Per platform:
              Instagram post file (all_ig_profiles_posts.csv), matched by post_id
   youtube    every video in the dashboard's YouTube file (all_profiles_yt_videos.csv): title + a blank line + description, likes,
              comments and views from the YouTube Data API (videos.list, 50 a call; the keys of EU_MEPs_YT/prepare_video_inventory.py)
+  --commissioners  a Commissioners' delivery (facebook, instagram, tiktok, youtube; one file per account, their own columns):
+             each account found by its link in 2_dashboard/data/commissioners.csv (1_social_media/commissioners.py); their
+             own translations kept, the rest translated here. Writes deliveries/commissioners_<platform>_<date>/
 Translation: ICA (comment_tags.MODEL, every saved key: ~/.config/ica/api_key*), free, the translation notebook's prompt
 (September 2026/Japan_VOY/.../Translation_YT_comments.ipynb), 20 texts a call. Every translation goes into
 <platform folder>/translations.jsonl first (by the text's hash): a stop loses nothing, a rerun or a later delivery with the same
@@ -50,7 +54,7 @@ from own_posts import has_words  # noqa: E402
 
 READ = dict(dtype=str, keep_default_na=False, encoding="utf-8-sig")
 COLUMNS = ["full_name", "mep_id", "source_url", "post_id", "post_created_at_utc", "post_url", "reactions_total", "comments_total",
-           "views_total", "collected_at_utc", "Fit in period", "text", "translated_comment"]
+           "views_total", "shares_total", "collected_at_utc", "Fit in period", "text", "translated_comment"]   # shares: Facebook only
 YT_SCRIPT = Path(os.getenv("YT_INVENTORY_SCRIPT", "~/Desktop/October 2026/EU_MEPs_YT/prepare_video_inventory.py")).expanduser()
 
 BATCH = int(os.getenv("ICA_BATCH", "20"))   # texts a call (smaller when ICA is slow: long calls time out and are retried)
@@ -102,6 +106,69 @@ def read_any(path):
 def pick(d, *names):
     """The first of these columns the delivery has ('' when none)."""
     return next((d[n] for n in names if n in d.columns), pd.Series("", index=d.index))
+
+
+# ---------------------------------------------------------------- the Commissioners' posts (9 Dec 2026)
+# platform -> where each delivered file keeps (the account link, the name, the post id, the date, reactions, comments, views,
+# the delivery's own translation); YouTube's text is its title + a blank line + its description (as the MEPs' videos)
+COMMISSIONER_FILES = {
+    "facebook": dict(account="source_url", name=None, post_id="post_id", date="post_created_at_utc", reactions="reactions_total",
+                     comments="comments_total", views=None, shares="shares_total", text="post_text", english=None),
+    "instagram": dict(account="profile_url", name=None, post_id=None, date="published_at", reactions="reactions_count",
+                      comments="comments_count", views=None, shares=None, text="post_text", english="translated_post_text"),
+    "tiktok": dict(account="profile_url", name="name", post_id="post_id", date="published_at", reactions="like_count",
+                   comments="comment_count", views="view_count", shares="share_count", text="post_text", english="translated_post_text"),
+    "youtube": dict(account="channel_url", name="commissioner_name", post_id="video_id", date="published_at_utc", reactions="like_count",
+                    comments="comment_count", views="view_count", shares=None, text=None, english=None),
+}
+
+
+def commissioner_posts(platform, path, limit=None):
+    """A Commissioners' post delivery (one file per account, their own columns) -> this script's columns. Each account is found
+    from its link in 2_dashboard/data/commissioners.csv (first or second account); an account the list doesn't give stops the run
+    with the list of them (add the link there): no row is guessed or dropped. A post listed under two accounts is taken once."""
+    import commissioners
+    spec = COMMISSIONER_FILES[platform]
+    d = read_any(path)
+    missing = [c for c in (spec["account"], spec["date"], spec["text"] or "title") if c not in d.columns]
+    if missing:
+        sys.exit(f"{path}: no column(s) {missing}: is it the Commissioners' {platform} posts?")
+    known = commissioners.accounts(platform)
+    owner = d[spec["account"]].map(lambda u: known.get(commissioners.handle(u)))
+    if owner.isna().any():
+        names = commissioners.by_name()
+        lost = sorted(set(d.loc[owner.isna(), spec["account"]]))
+        hint = {u: (names.get(commissioners.fold(n)) or {}).get("name", "?") for u, n in
+                zip(d.loc[owner.isna(), spec["account"]], pick(d, spec["name"] or "_")[owner.isna()])} if spec["name"] else {}
+        sys.exit(f"{len(lost)} account(s) not in {commissioners.LIST} (add each to its Commissioner's {platform}_url or "
+                 f"{platform}_url_2): " + "; ".join(f"{u}" + (f" (the file says {hint[u]})" if hint.get(u) else "") for u in lost))
+    post_id = d[spec["post_id"]] if spec["post_id"] else d["post_url"].str.rstrip("/").str.rsplit("/", n=1).str[-1]
+    text = (d[spec["text"]] if spec["text"] else
+            [t.strip() + ("\n\n" + x.strip() if x.strip() else "") for t, x in zip(d["title"], pick(d, "description"))])
+    url = pick(d, "post_url", "watch_url", "video_url")
+    out = pd.DataFrame({"full_name": [r["name"] for r in owner], "mep_id": [r["mep_id"] for r in owner],
+                        "source_url": d[spec["account"]].values, "post_id": post_id.values,
+                        "post_created_at_utc": d[spec["date"]].values, "post_url": url.values,
+                        "reactions_total": pick(d, spec["reactions"]).values, "comments_total": pick(d, spec["comments"]).values,
+                        "views_total": pick(d, spec["views"] or "_").values, "shares_total": pick(d, spec["shares"] or "_").values,
+                        "collected_at_utc": pick(d, "collected_at_utc", "metadata_collected_at").values,
+                        "Fit in period": pick(d, "Fit in period").replace("", "Y").values, "text": list(text),
+                        "translated_comment": pick(d, spec["english"] or "_").values})
+    out = out[out["post_id"].str.strip() != ""].drop_duplicates("post_id")
+    # a collaboration post (Instagram: one post under two accounts) that is already an MEP's stays the MEP's: posts are kept once
+    # by post_id (as between MEPs), and taking it over would move that MEP's numbers. The Commissioner's card counts it no more
+    from own_post_platforms import merged_path
+    if os.path.exists(merged_path(platform)):
+        m = pd.read_csv(merged_path(platform), usecols=["post_id", "mep_id"], **READ)
+        meps_own = set(m.loc[~m["mep_id"].isin(commissioners.ids()), "post_id"])
+        shared = out["post_id"].isin(meps_own)
+        if shared.any():
+            say(f"  {int(shared.sum()):,} posts already an MEP's (collaborations) left with the MEP: "
+                f"{out.loc[shared, 'full_name'].value_counts().to_dict()}")
+            out = out[~shared]
+    say(f"  {len(out):,} posts of {out['mep_id'].nunique()} Commissioners ({out['source_url'].nunique()} accounts), every account "
+        f"found in {Path(commissioners.LIST).name}")
+    return out.head(limit) if limit else out
 
 
 def instagram(path, limit=None):
@@ -315,16 +382,20 @@ async def translate(todo, cache_path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog=__doc__.split("\n", 2)[2])
-    ap.add_argument("platform", choices=["instagram", "tiktok", "youtube"])
+    ap.add_argument("platform", choices=["facebook", "instagram", "tiktok", "youtube"])
     ap.add_argument("source", nargs="?", help="instagram, tiktok: the delivery (a CSV, a zip or a folder)")
+    ap.add_argument("--commissioners", action="store_true", help="the source is a Commissioners' post delivery (commissioner_posts)")
     ap.add_argument("--check", action="store_true", help="what it would do; no AI calls, nothing written")
     ap.add_argument("--limit", type=int, help="only the first N posts (a test)")
     ap.add_argument("--refresh", action="store_true", help="youtube: fetch every video again (newer counts)")
     a = ap.parse_args()
-    if a.platform != "youtube" and not a.source:
+    if (a.platform != "youtube" or a.commissioners) and not a.source:
         sys.exit(f"give the delivery: post_texts.py {a.platform} <file, zip or folder>")
-    say(f"{PLATFORMS[a.platform]['name']}: reading …")
-    posts = (instagram(a.source, a.limit) if a.platform == "instagram" else tiktok(a.source, a.limit) if a.platform == "tiktok"
+    if a.platform == "facebook" and not a.commissioners:
+        sys.exit("facebook: the MEPs' Facebook deliveries come translated (scripts/add_posts.py facebook <zip>); --commissioners only")
+    say(f"{PLATFORMS[a.platform]['name']}{' (Commissioners)' if a.commissioners else ''}: reading …")
+    posts = (commissioner_posts(a.platform, a.source, a.limit) if a.commissioners
+             else instagram(a.source, a.limit) if a.platform == "instagram" else tiktok(a.source, a.limit) if a.platform == "tiktok"
              else youtube(a.limit, a.check, a.refresh))
     if posts is None:
         say("--check: nothing fetched or written.")
@@ -351,9 +422,9 @@ def main():
         sys.exit(1)
     cache = load_cache(cache_path)
     posts["translated_comment"] = [g or (cache.get(h, "") if w else "") for h, w, g in zip(hashes, words, given)]
-    out_dir = folder(a.platform) / "deliveries" / f"{a.platform}_{datetime.date.today():%Y%m%d}"
+    out_dir = folder(a.platform) / "deliveries" / f"{'commissioners_' if a.commissioners else ''}{a.platform}_{datetime.date.today():%Y%m%d}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    posts[COLUMNS].to_csv(out_dir / f"{a.platform}_posts.csv", index=False, encoding="utf-8")
+    posts.reindex(columns=COLUMNS, fill_value="").to_csv(out_dir / f"{a.platform}_posts.csv", index=False, encoding="utf-8")
     left = sum(1 for h, w, g in zip(hashes, words, given) if w and not g and not cache.get(h))
     say(f"-> {out_dir} · {len(posts):,} posts · translated {sum(1 for x in posts['translated_comment'] if x):,}"
         + (f" · NOT translated {left:,} (run again: only those are sent)" if left else ""))

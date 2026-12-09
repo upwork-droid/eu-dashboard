@@ -42,6 +42,7 @@ if ROOT.name != "EU_TPD_dashboard":
     raise SystemExit(f"run inside EU_TPD_dashboard, not {ROOT}")
 sys.path.insert(0, str(ROOT / "1_social_media"))
 from own_post_platforms import PLATFORMS, in_period, merged_path, period, topics_path  # noqa: E402  (the one list of own-post platforms)
+import commissioners  # noqa: E402  (the Commissioners as members, 9 Dec 2026)
 POSTS = {p: Path(merged_path(p)) for p in PLATFORMS}
 NAMES = {p: e["name"] for p, e in PLATFORMS.items()}
 READ = dict(dtype=str, keep_default_na=False, encoding="utf-8-sig")
@@ -286,9 +287,13 @@ def label(platform, name, topics, key):
         return 0
     groups = "\n\n".join(f"[{t['topic_id']}] {len(t['post_ids'])} posts\n" + "\n".join(f"  - {e}" for e in t["examples"]) for t in todo)
     prompt = LABEL_PROMPT.format(politician=name, platform=NAMES[platform], groups=groups)
+    if commissioners.fold(name) in commissioners.by_name():   # a Commissioner: their role in the prompt (LABEL_PROMPT itself, in every
+        prompt = (prompt.replace("a Member of the European Parliament (MEP)", "a Member of the European Commission (Commissioner)")   # MEP's
+                  .replace("what the MEP posts about", "what the Commissioner posts about"))                                         # fingerprint, stays)
     known = {t["topic_id"]: t["label"] for t in topics if t.get("label")}
     if known:
-        prompt += LABELS_ALREADY.format(known="\n".join(f"- {k}: {v}" for k, v in known.items()))
+        prompt += LABELS_ALREADY.format(known="\n".join(f"- {k}: {v}" for k, v in known.items())).replace("this MEP's", "their" if
+                   commissioners.fold(name) in commissioners.by_name() else "this MEP's")
     got = {str(x.get("topic_id", "")).strip(): x for x in call_model(prompt, key).get("topics", [])}
     for t in todo:
         x = got.get(t["topic_id"], {})

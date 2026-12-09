@@ -40,6 +40,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "1_social_media"))
 sys.path.insert(0, str(ROOT / "scripts"))
+import commissioners  # noqa: E402  (the Commissioners as members, 9 Dec 2026: their posts go the same way; MAIA later)
 import own_posts  # noqa: E402
 from add_data import DEPLOY, MEP_LIST, PY, READ, SITE, SOCIAL, next_version, run, say, stop  # noqa: E402
 
@@ -71,7 +72,7 @@ def main():
         say(f"Reading {a.delivery} …")
         new, digest = own_posts.read_delivery(a.platform, a.delivery)
         merged, report = own_posts.merge(own_posts.load(a.platform), new, a.replace)
-        known = set(pd.read_csv(MEP_LIST, **READ)["mep_id"])
+        known = set(pd.read_csv(MEP_LIST, **READ)["mep_id"]) | commissioners.ids()
         unknown = own_posts.check_meps(new, known)
         say(f"  {len(new):,} posts in the delivery, from {new['mep_id'].nunique()} MEPs ({new['source_url'].str.lower().nunique()} accounts)")
         say(f"  merged: {report['posts_before']:,} -> {report['posts_after']:,} posts | new {report['added']:,} | text changed "
@@ -123,6 +124,10 @@ def main():
     say("Put it live:")
     say(f'  cd "{ROOT}"')
     say("  " + DEPLOY.format(version=next_version()))
+    held = sorted(set(reload) & commissioners.ids())
+    if held:   # the Commissioners aren't in MAIA yet (the MAIA step adds them): its loader would stop on their ids
+        say(f"MAIA: {len(held)} Commissioner(s) left out of the commands below until MAIA takes Commissioners ({', '.join(held)})")
+        reload = [m for m in reload if m not in held]
     if reload:   # every MEP whose posts changed, texts or only counts: their counts, cards and posts in MAIA are stale
         # a delta (maia-ingest --delta, 1 Dec 2026): only new, changed and removed rows are written, each with its vector (from
         # the cache; only texts never embedded are paid for). It replaced a full reload with no vectors, which stripped every
