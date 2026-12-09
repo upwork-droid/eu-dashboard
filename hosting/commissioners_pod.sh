@@ -47,7 +47,7 @@ case "${1:-start}" in
     curl -fsS localhost:8080/healthz >/dev/null 2>&1 || { echo "the dashboard did not start:"; $P logs --tail 20 "$NAME"; exit 1; }
     curl -fsS localhost:18080/api/health >/dev/null 2>&1 && CHAT="the chat goes to the MAIA test pod's maia-be (MEPs only)" || CHAT="no maia-be on 18080: the chat stays hidden"
     echo
-    echo "The dashboard with the Commissioners: http://localhost:8080 (Map: switch to Commissioners); $CHAT"
+    echo "The dashboard with the Commissioners: http://localhost:8080 (Map and Tobacco: switch to Commissioners); $CHAT"
     echo "Stop: bash hosting/commissioners_pod.sh stop";;
   stop)
     $P rm -f "$NAME" >/dev/null 2>&1 || true

@@ -567,10 +567,12 @@ for p in people: p.pop('_lik', None)
 # (the posts come without who reacted): topics, most-reacted posts, posts that mention tobacco
 import sys; sys.path.insert(0, os.path.join(SRC, '1_social_media'))
 from own_post_platforms import PLATFORMS as OWN_POSTS, topics_path
+OWN_TOPICS = {}   # platform -> the topics file's members (the Commissioners' cards below take theirs from it too)
 for plat, e in OWN_POSTS.items():
     f = path(CFG.get(f'{plat}_post_topics') or os.path.relpath(topics_path(SRC, plat), SRC))
     if not os.path.exists(f): continue
     pmeps, n = json.load(open(f, encoding='utf-8'))['meps'], 0
+    OWN_TOPICS[plat] = pmeps
     for p in people:
         a = pmeps.get(str(p['mep'])) if p['mep'] else None
         if not a: continue
@@ -638,16 +640,26 @@ for r in read_table(os.path.join(DATA, 'commissioners.csv')):
     c['pw'] = [[win_merge(CWIN[k], ks[k])[j][0] if ks[k] else 0 for k, _ in PLAT] for j in (0, 1)]
     c['rw'] = [[round(win_merge(CWIN[k], ks[k])[j][1]) if ks[k] else 0 for k, _ in PLAT] for j in (0, 1)]
     c['nc'] = [nm for k, nm in PLAT if ks[k] and not any(x in SEEN[k] for x in ks[k])]   # account listed, posts not collected yet
+    # what they post about, per platform (the Tobacco page's Commissioners switch): the MEPs' card, from the same topics files
+    # (post_topics.py ran on their posts in add_posts.py); posts and reactions = their own period's counts, as on their map card.
+    # Only when their posts are shown: a build without them carries no Commissioner post data at all
+    cid = text(col(r, 'mep id'))
+    for plat, e in OWN_POSTS.items():
+        t = OWN_TOPICS.get(plat, {}).get(cid) if SHOW_COMM else None
+        if t:
+            c[e['card']] = {'n': c[e['dash'] + 'p'], 'w': t['w'], 'r': c[e['dash'] + 'r'], 'c': t['c'], 'v': t['v'], 'pd': t['pd'], 'tp': t['tp'], 'ua': t['ua'],
+                            'tpo': t['tpo'], 'tob': t['tob'], 'mo': t.get('model'), 'at': (t.get('updated') or '')[:10], 'acc': t.get('account')}
     COMM.append(c)
 COMM.sort(key=lambda c: c['o'])
 print(f'commissioners: their period {CT0} – {CEND} ({CNW} weeks) | first 3 months {CPRE[0]} – {CPRE[1]} | last 3 months {CREC[0]} – {CREC[1]}')
-print('commissioners', len(COMM), '| with posts in the post files:', sum(1 for c in COMM if any(c[k + 'p'] for k, _ in PLAT)), '| member states without one:', sorted({f['properties']['name'] for f in GEO['features'] if f['properties'].get('eu')} - {c['ms'] for c in COMM}) or 'none')
+print('commissioners', len(COMM), '| with posts in the post files:', sum(1 for c in COMM if any(c[k + 'p'] for k, _ in PLAT)),
+      '| platform cards:', ', '.join(f"{e['name']} {sum(1 for c in COMM if e['card'] in c)}" for e in OWN_POSTS.values()), '| member states without one:', sorted({f['properties']['name'] for f in GEO['features'] if f['properties'].get('eu')} - {c['ms'] for c in COMM}) or 'none')
 
 
 # ---------------------------------------------------------------- write
 used = {p['party'] for p in people}
 META = {'groups': [{'name': g[0], 'short': g[1], 'col': g[2]} for g in GROUPS] + [{'name': x, 'short': x, 'col': '--ink-3'} for x in sorted(used - {g[0] for g in GROUPS}) if x],
-        'keyLevels': CFG.get('key_ring_levels') or ['EP Bureau', 'Group leadership'], 'levels': LEVELS, 'comm': COMM,
+        'keyLevels': CFG.get('key_ring_levels') or ['EP Bureau', 'Group leadership'], 'levels': LEVELS, 'comm': COMM, 'commPosts': SHOW_COMM,
         'commPeriod': {'start': CT0.isoformat(), 'end': CEND.isoformat(), 'pre': [d.isoformat() for d in CPRE], 'rec': [d.isoformat() for d in CREC],
                        'labels': ['First 3 months', 'Last 3 months']},   # the Commissioners' own timeline (template: the Commissioners view)
         'noReact': [k for k, _ in PLAT if HAVE[k] and not any(v for _, _, v in POSTS[k])],
