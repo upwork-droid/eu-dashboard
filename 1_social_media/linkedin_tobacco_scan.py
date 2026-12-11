@@ -2,7 +2,7 @@
 people/organisations from the tobacco and nicotine industry who reacted to or commented on the MEP's posts
 (matched on their LinkedIn name or headline). One result file per account in linkedin_tobacco_scan/; leads to check, not evidence yet."""
 import json, os, sys, glob, re, time, unicodedata
-HERE = os.path.dirname(os.path.abspath(__file__)); SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/Downloads/Linkedin_processed_data')
+HERE = os.path.dirname(os.path.abspath(__file__)); SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'deliveries', 'Linkedin_processed_data')
 OUT = os.path.join(HERE, 'linkedin_tobacco_scan'); BUDGET = float(os.environ.get('BUDGET', 1e9))
 TOPIC = re.compile(r'\b(tobacco|tabac\w*|tabak\w*|tabacc\w*|tytoń|tytoni\w*|tutun\w*|dohány\w*|καπν\w*|nicotin\w*|nikotin\w*|vape|vaping|e-?cig\w*|cigarett\w*|zigarett\w*|sigarett\w*|papieros\w*|snus|nicotine pouch\w*|heated tobacco|smoke-?free|harm reduction|TPD|TTD)\b', re.I)
 # employers / affiliations named in a LinkedIn headline, in order (first match wins). Health side first, so "tobacco control" is not read as industry.

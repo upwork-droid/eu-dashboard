@@ -3,8 +3,8 @@ reads) and takes it through to the dashboard and MAIA: every post counts, the to
 the platform's card is redone. Run it whenever a new post delivery arrives (they come regularly, platform by platform).
 
   cd "/Users/urtepuodziunaite/Desktop/November 2026/EU_TPD_dashboard"
-  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py x ~/Downloads/X_members_post_texts_translated.zip
-  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py facebook ~/Downloads/FB_EU_members_posts_texts_translated.zip
+  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py x deliveries/X_members_post_texts_translated.zip
+  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py facebook deliveries/FB_EU_members_posts_texts_translated.zip
   --replace          the delivery is the complete set: it replaces every post (default: merged in by post_id)
   --check            only show what it would change (nothing is written)
   --from-step topics carry on from a step after a failure (the steps before it are kept as they are)

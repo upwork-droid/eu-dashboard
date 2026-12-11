@@ -1,7 +1,7 @@
 """The MEPs' own posts (their text, translated), one merged file per platform, kept up to date delivery by delivery.
 
-  python3 own_posts.py x ~/Downloads/X_members_post_texts_translated.zip            # merge a delivery (zip or folder)
-  python3 own_posts.py facebook ~/Downloads/FB_EU_members_posts_texts_translated.zip
+  python3 own_posts.py x ../deliveries/X_members_post_texts_translated.zip            # merge a delivery (zip or folder)
+  python3 own_posts.py facebook ../deliveries/FB_EU_members_posts_texts_translated.zip
   python3 own_posts.py x <zip> --replace                                            # the delivery is complete: it replaces all
   python3 own_posts.py x <zip> --check                                              # what would change; nothing written
 (scripts/add_posts.py runs this and everything after it: post counts, topics, dashboard.)

@@ -63,3 +63,38 @@ def fold(name):
 def by_name():
     """folded name -> row."""
     return {fold(r["name"]): r for r in rows()}
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# The comment analysis (scripts/add_data.py and the steps it runs, 10 Dec 2026): the Commissioners join the MEPs as members there,
+# with the MEP list's columns, so their comments go through the same steps and get the same cards. Nothing that counts MEPs reads
+# this: the EP member list stays MEPs only, and maia-ingest leaves ids from FIRST_ID on out until MAIA takes the Commissioners.
+COMMISSION = "European Commission"   # their "political group" in the comment analysis (the EP group's place on an MEP's card)
+
+
+def slug(name):
+    """The member_id's name part: the same rule as Preprocess_All_Platforms.ipynb's safe_slug."""
+    value = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode("ascii").casefold()
+    return re.sub(r"[^a-z0-9]+", "-", value).strip("-")[:55] or "member"
+
+
+def member_rows():
+    """The Commissioners as rows of the MEP list (EU_Parliament_all_MEPs*.csv columns), plus member_id (<slug>-<mep_id>)."""
+    out = []
+    for r in rows():
+        out.append({"mep_id": r["mep_id"], "full_name": r["name"], "country": r.get("member_state", ""),
+                    "national_party": r.get("national_party", ""), "political_group": COMMISSION,
+                    **{c: (r.get(c) or "").strip() for c in ("facebook_url", "facebook_url_2", "instagram_url", "instagram_url_2",
+                                                             "tiktok_url", "x_url", "x_url_2", "linkedin_url", "linkedin_url_2", "youtube_url")},
+                    "member_id": f"{slug(r['name'])}-{r['mep_id']}"})
+    return out
+
+
+def role_phrase(mep_id):
+    """'Member of the European Commission (Executive Vice-President, …)' for a Commissioner's mep_id, else None (an MEP). The
+    comment cards' prompts say it in place of the MEP's 'Member of the European Parliament (MEP)'."""
+    r = next((x for x in rows() if x["mep_id"] == str(mep_id)), None)
+    if not r:
+        return None
+    role, pf = r.get("role", ""), r.get("portfolio", "")
+    return f"Member of the European Commission ({role if role in pf or role == 'President' else f'{role}, {pf}'})"

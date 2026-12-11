@@ -2,8 +2,8 @@
 MEPs they hold only: the other MEPs' results stay as they are (5 Dec 2026: one flow for all six; it was Facebook / Instagram / X only).
 
   cd "/Users/urtepuodziunaite/Desktop/November 2026/EU_TPD_dashboard"
-  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_data.py ~/Downloads/dainius.zalimas.csv
-  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_data.py ~/Downloads/tiktok_new.csv ~/Downloads/youtube_part_05.csv --check
+  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_data.py deliveries/dainius.zalimas.csv
+  ~/miniconda3/envs/profile_analysis/bin/python scripts/add_data.py deliveries/tiktok_new.csv deliveries/youtube_part_05.csv --check
 
   --check            show the plan (per MEP: rows new, updated, unchanged, kept), write nothing
   --mep 256807       a one-account file's MEP (mep_id or full name), when its account link and name don't find them
@@ -49,6 +49,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "1_social_media"))
 import added_data  # noqa: E402  (accounts and posts added later)
+import commissioners  # noqa: E402  (the Commissioners as members, 10 Dec 2026: their comments go the same way as an MEP's)
 sys.path.insert(0, str(ROOT / "scripts"))
 import deliveries as D  # noqa: E402  (the platforms, how a row finds its MEP, the merge)
 PY = sys.executable
@@ -164,11 +165,14 @@ def platform_of(columns, path):
 
 
 def mep_table():
+    """The members: the MEP list, and the Commissioners (1_social_media/commissioners.py; ids 990001 on). A Commissioner's
+    member_id is known before their first build (the notebook's rule, commissioners.member_rows), an MEP's from the member index."""
     meps = pd.read_csv(MEP_LIST, **READ)
     ids = pd.read_csv(MEMBER_INDEX, usecols=["member_id"], **READ)["member_id"]
     by_mep = {m.rsplit("-", 1)[1]: m for m in ids}   # member_id = <name slug>-<mep_id>
     meps["member_id"] = meps["mep_id"].map(by_mep).fillna("")
-    return meps
+    com = pd.DataFrame(commissioners.member_rows())
+    return pd.concat([meps, com[[c for c in com.columns if c in meps.columns or c == "member_id"]]], ignore_index=True).fillna("")
 
 
 def find_mep(meps, platform, frame, path, asked):
@@ -527,13 +531,21 @@ def main():
         minutes = run("cluster", run_dir, [PY, CLUSTERING / "run_clustering.py", "--members", ",".join(member_ids)])
         log = (run_dir / "cluster.log").read_text(encoding="utf-8", errors="replace")
         skipped = "finished already (SKIP_DONE)" in log
-        stale = [m for m, p in cards.items() if not p.exists() or (p.stat().st_mtime <= before[m] and not skipped)]
+        # members below step 5's minimum (MIN_ELIGIBLE_COMMENTS) get no card by design: listed, not a failure (10 Dec 2026: a
+        # Commissioner with 27 comments stopped the run before the dashboard step)
+        names = {u["mep"]["member_id"]: u["mep"]["full_name"] for u in units}
+        too_few_line = next((line for line in log.splitlines()[::-1] if line.startswith("Skipped (fewer than")), "")
+        too_few = {m for m in member_ids if names.get(m) and names[m] in too_few_line.split(": ", 1)[-1].split(", ")}
+        stale = [m for m, p in cards.items() if m not in too_few and (not p.exists() or (p.stat().st_mtime <= before[m] and not skipped))]
         if stale:
-            stop(f"step 5 didn't produce new results for {', '.join(stale)} (fewer than 30 usable comments? see {run_dir / 'cluster.log'})")
+            stop(f"step 5 didn't produce new results for {', '.join(stale)} (see {run_dir / 'cluster.log'})")
+        if too_few:
+            say(f"cluster   no card (fewer usable comments than step 5's minimum): {', '.join(names[m] for m in sorted(too_few))}")
         say(f"cluster   step 5 for {len(member_ids)} MEP(s) ({minutes:.1f} min); cards in {CLUSTERING.relative_to(ROOT)}/cards/")
 
     if "posts" in todo:
-        for u in [u for u in units if u["platform"] in added_data.POST_FILES]:
+        for u in [u for u in units if u["platform"] in added_data.POST_FILES and u["mep"]["mep_id"] not in commissioners.ids()]:
+            # (not a Commissioner's: their posts come through add_posts.py, and this would put their account in the MEP list)
             mep, platform = u["mep"], u["platform"]
             posts = added_data.posts_from_comments(platform, u["path"], mep, a.keep_unverified)   # the merged file: every post
             account = u["account"]
@@ -545,6 +557,8 @@ def main():
         for platform in sorted({u["platform"] for u in units} & set(added_data.POST_FILES)):
             out_n, in_n = added_data.apply_posts(platform)
             say(f"          {added_data.POST_FILES[platform].name}: {in_n:,} posts in" + (f", in place of {out_n:,} earlier rows" if out_n else ""))
+        if any(u["mep"]["mep_id"] in commissioners.ids() for u in units):
+            say("posts     the Commissioners' own posts arrive through scripts/add_posts.py, not with comments")
         if any(u["platform"] not in added_data.POST_FILES for u in units):
             say("posts     TikTok / LinkedIn / YouTube: their own posts arrive through scripts/add_posts.py, not with comments")
 
@@ -558,11 +572,14 @@ def main():
     note = unfinished_note(started)
     if note:
         say(note)
-    mep_ids = ",".join(sorted({u["mep"]["mep_id"] for u in units}))
+    mep_ids = ",".join(sorted({u["mep"]["mep_id"] for u in units} - commissioners.ids()))   # MAIA: MEPs only, until it takes the Commissioners
     say(f"\nDone in {(time.time() - started) / 60:.0f} min. Logs: {run_dir.relative_to(ROOT)}/")
     say("Put it live (the dashboard code is unchanged, so only the data goes up):")
     say(f'  cd "{ROOT}"')
     say("  " + DEPLOY.format(version=next_version()))
+    if not mep_ids:
+        say("MAIA: nothing to load (only Commissioners: MAIA leaves them out until it takes them)")
+        return
     say("Then MAIA's database, for these MEPs (check first; the vector gate stops it on any gap):")
     say(f'  cd "{ROOT.parent / "maia" / "maia-ingest"}" && DATABASE_URL=... ../.venv/bin/python -m maia_ingest --delta --members {mep_ids} --embed openai --check')
 

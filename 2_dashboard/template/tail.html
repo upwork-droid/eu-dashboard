@@ -1157,7 +1157,7 @@ function liaTobHTML(L) {
   const posts = (T.posts || []).length ? `<details class="liadet"><summary>Their own posts that mention tobacco or nicotine (${T.posts.length})</summary><ol class="liaposts">${T.posts.map(x => `<li><div class="m">${esc((x[1] || []).join(", "))}</div><p>${esc(x[2])}</p>${x[0] ? `<a href="${esc(x[0])}" target="_blank" rel="noopener">Open on LinkedIn ↗</a>` : ""}</li>`).join("")}</ol><p class="note">Found by word match in the post text (original and English); some only mention tobacco in passing.</p></details>` : "";
   if (!T.ind.length && !T.ctl.length && !posts) return `<p class="note liatobnone">No one from the tobacco or nicotine industry or from tobacco-control groups found among the people who engaged (by their LinkedIn headline), and none of their posts mention tobacco.</p>`;
   return `<div class="liatobwrap">
-    ${grp("ind", "From the tobacco and nicotine industry", T.ind, "People and organisations whose LinkedIn headline names a tobacco or nicotine company, trade or retail association, lobbying firm with a tobacco client, or vaping/anti-tax front group, and who reacted to or commented on this MEP's posts. Engaging with a post is not a tie: this shows who follows the MEP's work.")}
+    ${grp("ind", "From the tobacco and nicotine industry", T.ind, "People and organisations whose LinkedIn headline names a tobacco or nicotine company, trade or retail association, lobbying firm with a tobacco client, or vaping/anti-tax front group, and who reacted to or commented on their posts. Engaging with a post is not a tie: this shows who follows their work.")}
     ${grp("ctl", "From tobacco-control and health groups", T.ctl, "")}
     ${posts}</div>`;
 }
@@ -1459,7 +1459,7 @@ const platSeg = (id, cur) => `<div class="seg" id="${id}">${[["both", "All"], ..
 const plural = (n, w) => `${fmt(n)} ${w}${n === 1 ? "" : "s"}`;
 function goToPerson(id, from) { location.hash = "#map"; showPage(); selectPerson(id, from); }
 // open the tobacco seat chart with this member's card
-function goToSeat(id) { TP2.sel = id; TP2.who = "mep"; location.hash = "#tobacco"; showPage(); const d = document.getElementById("tbDetail"); if (d) d.scrollIntoView({ behavior: "smooth", block: "start" }); }
+function goToSeat(id) { TP2.sel = id; if (state.view !== "mep") setView("mep"); location.hash = "#tobacco"; showPage(); const d = document.getElementById("tbDetail"); if (d) d.scrollIntoView({ behavior: "smooth", block: "start" }); }
 const PAGES = ["chat", "map", "parties", "tobacco", "data"];   // the Top MEPs page is retired: its lists are in the Data export
 // competition ranking (1, 2, 2, 4) over a list already sorted high to low
 function compRank(list, val) { const m = new Map(); list.forEach((p, i) => m.set(p.id, i && val(list[i - 1]) === val(p) ? m.get(list[i - 1].id) : i + 1)); return m; }
@@ -1889,14 +1889,16 @@ function tbCat(p) {
   return ind.length ? (strong(ind) ? "ind2" : "ind1") : (strong(ctl) ? "ctl2" : "ctl1");
 }
 const TB_PARTY_ORDER = META.groups.map(g => g.name);   // the groups' seating order in the hemicycle, left to right
-const TP2 = { sel: null, cat: null, who: "mep", csel: null };   // who: the MEPs' page or the Commissioners' (csel = a Commissioner's member state)
-// MEPs | Commissioners: only in a build with the Commissioners' posts (config.json commissioner_posts / COMMISSIONER_POSTS=1)
-const TB_COM = !!META.commPosts && COMM.length > 0;
+const TP2 = { sel: null, cat: null, csel: null };   // csel = the Commissioner (member state) open on the Tobacco page
+// MEPs | Commissioners: ONE switch for the Map and the Tobacco page (10 Dec 2026, the user: "the same switch as the map tab"): both read
+// and set state.view through setView, so the choice carries from one page to the other. Shown whenever Commissioners are listed, like the
+// Map's; a build without their posts (config.json commissioner_posts false) shows their tobacco files and no post numbers (TB_COM_POSTS).
+const TB_COM = COMM.length > 0, TB_COM_POSTS = !!META.commPosts;
 function tbWhoSwitch(el) {
   if (!TB_COM) return;
   el.querySelector(".pgwrap").insertAdjacentHTML("afterbegin", `<div class="seg viewsw" id="tbWho" role="group" aria-label="Whose tobacco page" style="justify-self:start">
-    <button data-w="mep" aria-pressed="${TP2.who === "mep"}">MEPs<small>${PEOPLE.length}</small></button><button data-w="com" aria-pressed="${TP2.who === "com"}">Commissioners<small>${COMM.length}</small></button></div>`);
-  el.querySelectorAll("#tbWho button").forEach(b => b.addEventListener("click", () => { if (TP2.who !== b.dataset.w) { TP2.who = b.dataset.w; hideTip(); renderTobacco(); } }));
+    <button data-w="mep" aria-pressed="${state.view === "mep"}">MEPs<small>${PEOPLE.length}</small></button><button data-w="com" aria-pressed="${state.view === "com"}">Commissioners<small>${COMM.length}</small></button></div>`);
+  el.querySelectorAll("#tbWho button").forEach(b => b.addEventListener("click", () => { if (state.view !== b.dataset.w) { setView(b.dataset.w); hideTip(); renderTobacco(); } }));
 }
 function hemicycle(n, rows) {
   // seat positions for a semicircle: rows of seats whose count grows with the radius, filled left to right
@@ -1909,7 +1911,7 @@ function hemicycle(n, rows) {
 }
 function renderTobacco() {
   const el = document.getElementById("pgTobacco");
-  if (TB_COM && TP2.who === "com") { renderTobaccoCom(el); tbWhoSwitch(el); return; }
+  if (TB_COM && state.view === "com") { renderTobaccoCom(el); tbWhoSwitch(el); return; }
   const order = PEOPLE.slice().sort((a, b) => {
     const pa = TB_PARTY_ORDER.indexOf(a.party), pb = TB_PARTY_ORDER.indexOf(b.party);
     const ca = TB_CAT.findIndex(c => c[0] === tbCat(a)), cb = TB_CAT.findIndex(c => c[0] === tbCat(b));
@@ -1987,11 +1989,11 @@ function renderTobaccoCom(el) {
     return `<button class="item tbcitem" data-ms="${esc(c.ms)}"${TP2.csel === c.ms ? ' aria-current="true"' : ""}>${c.img ? `<img class="av" src="${c.img}" alt="" style="box-shadow:0 0 0 2px var(${c.col})">` : `<span class="av"></span>`}<span class="nm">${esc(c.n)}<small>${esc(c.pf)}${c.tob ? ' · <b style="color:var(--accent)">tobacco file</b>' : ""}${m ? ` · ${fmt(m)} post${m === 1 ? "" : "s"} mention tobacco or nicotine` : ""}</small></span><span class="v">${esc(c.ms)}</span></button>`; };
   el.innerHTML = `<div class="pgwrap">
     <header class="pghead"><div><div class="lbl">Tobacco · the European Commission, 2024–2029</div><h1>The Commissioners and tobacco</h1>
-      <p>The ${COMM.length} members of the College, with the tobacco file where their portfolio holds it and what their own posts say: tobacco and nicotine mentions, and what they post about on each platform. Their posts are read over their own period, ${span(new Date(CT0), new Date(CLAST))} (from their first collected post to their last). No public-record screen (declarations, meetings, speeches, press) has been done for the Commissioners, so there is no seat chart or evidence colour here. Click a name for their card.</p></div></header>
+      <p>The ${COMM.length} members of the College, with the tobacco file where their portfolio holds it and what their own posts say: tobacco and nicotine mentions, and what they post about on each platform. ${TB_COM_POSTS ? `Their posts are read over their own period, ${span(new Date(CT0), new Date(CLAST))} (from their first collected post to their last).` : "Their own posts are not in this version of the dashboard yet."} No public-record screen (declarations, meetings, speeches, press) has been done for the Commissioners, so there is no seat chart or evidence colour here. Click a name for their card.</p></div></header>
     <div class="kpis wide">
       <div class="kpi"><b>${withFile.length}</b><small>${withFile.length === 1 ? "holds" : "hold"} the tobacco file in their portfolio${withFile.length ? ": " + withFile.map(c => esc(c.n)).join(", ") : ""}</small></div>
-      <div class="kpi"><b>${withMent.length}</b><small>${withMent.length === 1 ? "Commissioner whose" : "Commissioners whose"} own posts mention tobacco or nicotine (${fmt(d3.sum(COMM, tbComMentions))} posts)</small></div>
-      <div class="kpi"><b>${withCards.length}</b><small>of ${COMM.length} with a “what they post about” card (${OP.map(P => `${esc(P.name)} ${COMM.filter(c => c[P.k]).length}`).join(", ")})</small></div></div>
+      ${TB_COM_POSTS ? `<div class="kpi"><b>${withMent.length}</b><small>${withMent.length === 1 ? "Commissioner whose" : "Commissioners whose"} own posts mention tobacco or nicotine (${fmt(d3.sum(COMM, tbComMentions))} posts)</small></div>
+      <div class="kpi"><b>${withCards.length}</b><small>of ${COMM.length} with a “what they post about” card (${OP.map(P => `${esc(P.name)} ${COMM.filter(c => c[P.k]).length}`).join(", ")})</small></div>` : ""}</div>
     <section class="tbsec"><h2>The College</h2>
       ${COM_TIERS.map(([h, t]) => { const l = COMM.filter(t); return l.length ? `<div class="lbl" style="margin-top:6px">${h}${l.length > 1 ? ` (${l.length})` : ""}</div><div class="list">${l.map(item).join("")}</div>` : ""; }).join("")}</section>
     <div id="tbcDetail"></div>
@@ -2002,6 +2004,8 @@ function renderTobaccoCom(el) {
     drawTbComDetail(); if (TP2.csel) document.getElementById("tbcDetail").scrollIntoView({ behavior: "smooth", block: "start" }); }));
   drawTbComDetail();
 }
+// one sub-section of a tobacco card (the MEP card and the Commissioner card both use it)
+const tbSub = (title, inner) => inner ? `<div class="tbsub"><h4>${title}</h4>${inner}</div>` : "";
 function drawTbComDetail() {
   const box = document.getElementById("tbcDetail"), c = TP2.csel && comBy.get(TP2.csel);
   if (!c) { box.innerHTML = ""; return; }
@@ -2011,9 +2015,9 @@ function drawTbComDetail() {
     ${c.tob ? `<div class="tobnote" style="border-left:3px solid var(--accent);padding:4px 0 4px 10px"><div class="lbl">Tobacco file</div>${esc(c.tob)}</div>` : `<p class="note">The tobacco file is not in this Commissioner's portfolio.</p>`}
     <details class="tbbio"><summary>Bio and photo</summary><div class="bioin">${photoHTML(c)}<div>${bgHTML(c)}</div></div></details>
     <section class="tbbig"><h3 class="tbch">Found from social media analysis</h3>
-      <p class="note">No comment card yet: the comments on the Commissioners' posts are not in the dashboard yet.</p></section>
+      ${c.cc ? tbSub("What people say in the comments", ccHTML(c)) : `<p class="note">No comment card for this Commissioner${TB_COM_POSTS ? `: the comment analysis covers ${COMM.filter(q => q.cc).length} of the ${COMM.length} Commissioners (it needs 30 usable comments on their own posts)` : ": the Commissioners' comments are not in this version of the dashboard yet"}.</p>`}</section>
     <section class="tbbig${platSec("li")}"><h3 class="tbch">${plogo("li", "LinkedIn")}LinkedIn: who engages</h3>
-      <p class="note">No LinkedIn data for the Commissioners yet${c.liu ? "" : " (no LinkedIn account listed for this Commissioner)"}.</p></section>
+      ${c.la ? liaHTML(c) : `<p class="note">No LinkedIn engagement data for this Commissioner${c.liu ? (TB_COM_POSTS ? "" : " in this version of the dashboard") : " (no LinkedIn account listed)"}${TB_COM_POSTS ? `: it covers ${COMM.filter(q => q.la).length} Commissioners` : ""}.</p>`}</section>
     ${OP.map(P => `<section class="tbbig${platSec(P.d)}"><h3 class="tbch">${plogo(P.d, P.name)}${esc(P.name)}: what they post about</h3>
       ${c[P.k] ? ownPostsHTML(c, P) : `<p class="note">No ${esc(P.name)} posts for this Commissioner${c[P.u] ? " yet" : ` (no ${esc(P.name)} account listed)`}: it covers ${COMM.filter(q => q[P.k]).length} Commissioners.</p>`}</section>`).join("")}
     <section class="tbbig"><h3 class="tbch">Found from public search</h3>
@@ -2090,7 +2094,7 @@ function ccHTML(p) {
     <div class="ccans">${col("What they are loved for", c.lf, "sup")}${col("What they are criticised for", c.cf, "crit")}</div>
     <div class="tbsub"><h4>What comes up on each platform</h4><div class="ccpl">${(c.pl || []).map(panel).join("")}</div></div>
     ${(c.cv || []).length ? `<p class="cvt"><b>Caveats.</b> ${c.cv.map(esc).join(" ")}</p>` : ""}
-    <p class="cvt">Comments on the MEP's own posts (English translations), grouped into themes per platform. Bars show each theme's share of that platform's comments; stance is toward this politician. Quotes are anonymous commenters.</p>
+    <p class="cvt">Comments on the ${p.com ? "Commissioner's" : "MEP's"} own posts (English translations), grouped into themes per platform. Bars show each theme's share of that platform's comments; stance is toward this politician. Quotes are anonymous commenters.</p>
   </div>`;
 }
 // the rest of the verified public record (3_tobacco_ties: record_extra.csv, screen_meps.csv, 4_votes/): context, not scored
@@ -2150,7 +2154,7 @@ function drawTbDetail() {
   const grp = e => /^(Declaration|Money|Payment|Gift|Funding)/i.test(e.type) ? "decl" : /^(Plenary|Written question|Question|Amendment|Vote|Report|Motion|Letter)/i.test(e.type) ? "ep"
     : /^Meeting/i.test(e.type) ? "meet" : /^(News|Trade press|Press|Own )/i.test(e.type) ? "media" : "other";
   const list = a => a.length ? `<ul class="tbev">${a.map(evItem).join("")}</ul>` : "";
-  const sub = (title, inner) => inner ? `<div class="tbsub"><h4>${title}</h4>${inner}</div>` : "";
+  const sub = tbSub;
   const plat = e => { const h = (() => { try { return new URL(e.src).hostname; } catch (_) { return ""; } })();
     return /facebook/.test(h) ? "Facebook" : /instagram/.test(h) ? "Instagram" : /(^|\.)x\.com|twitter/.test(h) ? "X" : /youtube|youtu\.be/.test(h) ? "YouTube" : "Other"; };
   const said = saidHTML(p, S);

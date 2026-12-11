@@ -116,7 +116,7 @@ To update: replace the exports / comment folders above, then run, in `1_social_m
 
 A section at the end of each MEP's card. It shows what they post about, their most-reacted posts and the reaction types. It also shows who reacts and comments: job groups and industries, the people who engage most (with their jobs), top commenters, the most prominent engagers, organisations, and fellow MEPs. A "How this was collected" note closes the section.
 
-- Source: the processed LinkedIn JSONs (`~/Downloads/Linkedin_processed_data/*_posts_data_processed.json`, one per account).
+- Source: the processed LinkedIn JSONs (`deliveries/Linkedin_processed_data/*_posts_data_processed.json`, one per account).
 - To update: `cd 1_social_media && python3 make_linkedin_audience.py` (or pass the folder as the first argument). This writes `1_social_media/linkedin_audience_summary.json` (plus one file per account in `linkedin_audience/`). Then rebuild.
 - Accounts are matched to MEPs through `linkedin_url` / `linkedin_url_2` in the MEP sheet. Fellow MEPs among the engagers are matched by full name.
 - Tobacco on LinkedIn: `1_social_media/linkedin_tobacco_scan.py` matches each engager's LinkedIn headline against tobacco and nicotine companies, trade and retail associations, lobbying firms with tobacco clients and vaping/anti-tax front groups (and, on the other side, tobacco-control and health groups). It also finds the MEP's own posts that mention tobacco. Matches checked by hand are in `1_social_media/linkedin_tobacco_review.csv` (decision none / ind / ctl, with a note); edit that file to correct one, re-run the scan, then rebuild.

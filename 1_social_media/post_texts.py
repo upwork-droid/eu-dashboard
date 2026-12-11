@@ -3,11 +3,11 @@ rest, then translates it. The result is a folder that scripts/add_posts.py takes
 
   cd "/Users/urtepuodziunaite/Desktop/November 2026/EU_TPD_dashboard"
   PY=~/miniconda3/envs/profile_analysis/bin/python
-  $PY 1_social_media/post_texts.py instagram ~/Downloads/IG_MEP_full_posts.csv --check    # what it would do; no AI calls
-  $PY 1_social_media/post_texts.py instagram ~/Downloads/IG_MEP_full_posts.csv --limit 40 # a small test (free)
-  $PY 1_social_media/post_texts.py instagram ~/Downloads/IG_MEP_full_posts.csv            # everything
+  $PY 1_social_media/post_texts.py instagram deliveries/IG_MEP_full_posts.csv --check    # what it would do; no AI calls
+  $PY 1_social_media/post_texts.py instagram deliveries/IG_MEP_full_posts.csv --limit 40 # a small test (free)
+  $PY 1_social_media/post_texts.py instagram deliveries/IG_MEP_full_posts.csv            # everything
   $PY 1_social_media/post_texts.py youtube                                                  # fetches the videos' texts itself
-  $PY 1_social_media/post_texts.py facebook "$HOME/Downloads/EU Commissioners/Commissioners_FB_posts_full.zip" --commissioners
+  $PY 1_social_media/post_texts.py facebook deliveries/commissioners/Commissioners_FB_posts_full.zip --commissioners
   then: $PY scripts/add_posts.py <platform> <the folder it prints>
 
 Per platform:

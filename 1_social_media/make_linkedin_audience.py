@@ -3,14 +3,14 @@ linkedin_audience_summary.json for the dashboard's member card: post topics, who
 industries), the people and organisations that engage most, and the most prominent engagers.
 
 Usage:  python3 make_linkedin_audience.py [folder with *_posts_data_processed.json]
-        (default: ~/Downloads/Linkedin_processed_data)
+        (default: deliveries/Linkedin_processed_data)
 Each account is condensed once into linkedin_audience/<account>.json (redone when the source file changes),
 then all of them are combined. Run it again after new files are added."""
 import json, sys, os, glob, time, unicodedata
 from urllib.parse import unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/Downloads/Linkedin_processed_data')
+SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'deliveries', 'Linkedin_processed_data')
 CACHE = os.path.join(HERE, 'linkedin_audience')
 OUT = os.path.join(HERE, 'linkedin_audience_summary.json')
 BUDGET = float(os.environ.get('BUDGET', 1e9))   # seconds; lets the work be split into several runs

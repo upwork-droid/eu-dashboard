@@ -45,7 +45,12 @@ class DeliveryError(Exception):
 
 
 def known_meps():
-    return set(pd.read_csv(MEMBER_LIST, usecols=["mep_id"], **READ)["mep_id"].str.strip()) - {""}
+    """The members a comment delivery may hold: the MEPs and the Commissioners (ids 990001 on, 1_social_media/commissioners.py,
+    10 Dec 2026: their comments go the same way as an MEP's)."""
+    import sys
+    sys.path.insert(0, str(SOCIAL))
+    import commissioners
+    return (set(pd.read_csv(MEMBER_LIST, usecols=["mep_id"], **READ)["mep_id"].str.strip()) | commissioners.ids()) - {""}
 
 
 def owners(platform, frame, known=None, videos=None):
@@ -66,7 +71,7 @@ def owners(platform, frame, known=None, videos=None):
         mep = frame["mep_id"].astype(str).str.strip()
         bad = mep[~mep.isin(known)]
         if len(bad):
-            raise DeliveryError(f"{platform}: {len(bad):,} rows have a mep_id that isn't in {MEMBER_LIST.name}: "
+            raise DeliveryError(f"{platform}: {len(bad):,} rows have a mep_id that isn't in {MEMBER_LIST.name} (or the Commissioners' list): "
                                 f"{bad.value_counts().head(10).to_dict()}")
         return mep
     raise DeliveryError(f"{platform} arrives one account per file: its MEP is found per file (scripts/add_data.find_mep)")
@@ -104,6 +109,8 @@ def merge(platform, stored, delivered, required=None):
     keys = key_columns(platform)
     delivered, repeats = check_delivery(platform, delivered)
     columns = list(stored.columns) if len(stored.columns) else list(delivered.columns)
+    if not len(stored.columns):   # a new file: an empty frame with the delivery's columns (Facebook's by-post merge reads them; 10 Dec 2026)
+        stored = pd.DataFrame(columns=columns, dtype=str)
     missing = [c for c in columns if c not in delivered.columns]
     needed = [c for c in missing if required is None or c in required or c in keys]
     if needed:

@@ -2,8 +2,8 @@
 the dashboard. For one MEP's file, use scripts/add_data.py instead.
 
   cd "/Users/urtepuodziunaite/Desktop/November 2026/EU_TPD_dashboard"
-  ~/miniconda3/envs/profile_analysis/bin/python scripts/refresh.py --new x=~/Downloads/X_members_translated_full_with_delta.zip --platforms all --check
-  caffeinate -i ~/miniconda3/envs/profile_analysis/bin/python scripts/refresh.py --new x=~/Downloads/X_members_translated_full_with_delta.zip --platforms all
+  ~/miniconda3/envs/profile_analysis/bin/python scripts/refresh.py --new x=deliveries/X_members_translated_full_with_delta.zip --platforms all --check
+  caffeinate -i ~/miniconda3/envs/profile_analysis/bin/python scripts/refresh.py --new x=deliveries/X_members_translated_full_with_delta.zip --platforms all
 
   --new PLATFORM=PATH  a zip or folder with that platform's files for all accounts (Facebook, Instagram, X: one file per
                        account). The old folder is moved to 1_social_media/_replaced/<time>/ and the new files take its place.

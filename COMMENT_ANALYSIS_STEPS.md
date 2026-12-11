@@ -136,7 +136,7 @@ Not comments: the MEPs' own posts, translated, delivered per account (`<handle>_
 `translated_comment` = the post's English, reactions / comments / views). One command takes a delivery to the dashboard:
 
 ```
-~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py x ~/Downloads/X_members_post_texts_translated.zip   # --check first
+~/miniconda3/envs/profile_analysis/bin/python scripts/add_posts.py x deliveries/X_members_post_texts_translated.zip   # --check first
 ```
 
 - **merge** (`1_social_media/own_posts.py`): into `1_social_media/X_posts_translated/x_posts_translated.csv`, by post_id. New posts
@@ -151,3 +151,27 @@ Not comments: the MEPs' own posts, translated, delivered per account (`<handle>_
   LinkedIn card's layout without engagers (X gives none); and MAIA's platform cards (`export_platform_cards.py`, X next to LinkedIn).
 - MAIA: maia-ingest loads the X posts into `platform_posts` (the MEP's own words, searchable and quotable) and the X cards; the
   command for the changed MEPs is printed at the end.
+
+## The Commissioners (10 Dec 2026)
+
+The 27 Commissioners (2_dashboard/data/commissioners.csv, mep_id 990001-990027) go through the same steps as the MEPs and get the
+same cards; the MEPs' files, numbers, themes and cards stay as they are, and MAIA leaves them out (maia-ingest reads MEPs only)
+until it takes them. Their deliveries live in deliveries/commissioners/. From the project folder:
+
+```sh
+PY=~/miniconda3/envs/profile_analysis/bin/python
+# LinkedIn (processed JSONs): their posts into the LinkedIn post file, who engages, and the comments as a delivery
+$PY 1_social_media/commissioner_linkedin.py deliveries/commissioners/linkedin_<date> --check     # then without --check
+python3 1_social_media/linkedin_tobacco_scan.py deliveries/commissioners/linkedin_<date>         # tobacco engagers (free, no AI)
+# Facebook, Instagram, TikTok, YouTube comments -> the MEPs' formats (deliveries/commissioners/comments_<date>/)
+$PY 1_social_media/commissioner_comments.py --check                                              # then without --check
+# all of them through steps 1-6 (only these members; ICA, free)
+$PY scripts/add_data.py deliveries/commissioners/comments_<date>/*/*.csv deliveries/commissioners/linkedin_<date>/comments/linkedin_comments_translated.csv --check
+```
+
+- Every account is found by its link in commissioners.csv (a second account in `<platform>_url_2`); one the list doesn't give
+  stops the run. Instagram: the account is the posts' author (the file name); the collector's profile_username is unreliable.
+- They are members of the comment analysis (commissioners.member_rows: party = national party, "political group" = European
+  Commission); the card prompts name their role ("Member of the European Commission (…)") in place of the MEP's.
+- The dashboard shows their cards and LinkedIn only in a build with their posts (config.json commissioner_posts, or
+  `bash hosting/commissioners_pod.sh` on this Mac).

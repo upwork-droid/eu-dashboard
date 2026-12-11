@@ -1,11 +1,11 @@
 """Which MEPs have more than one account on a platform, and how active each account is (4 Dec 2026). Read-only.
 
 An MEP's second account can show up in four places, and a check must look at all of them (Dainius ŽALIMAS's personal Facebook
-profile was in none of the data yet, only in a delivery waiting in Downloads): the member list (<platform>_url, _url_2), the comment
+profile was in none of the data yet, only in a delivery waiting in deliveries/): the member list (<platform>_url, _url_2), the comment
 data, the own-post data, and deliveries not added yet. Accounts are matched by their link (the pipeline's own rules: add_data.handle),
 never by the name written in the rows.
 
-  ~/miniconda3/envs/profile_analysis/bin/python scripts/audit_accounts.py --pending ~/Downloads --out /private/tmp/accounts_audit.csv
+  ~/miniconda3/envs/profile_analysis/bin/python scripts/audit_accounts.py --pending deliveries --out /private/tmp/accounts_audit.csv
 
 Per MEP, platform and account: where it was found; its own posts (all, and in the period), first and last post; the comments it
 received in the data; a delivery waiting for it. Printed: every MEP with two or more accounts on a platform, and every account the
@@ -136,7 +136,7 @@ def pending(folder, meps):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--pending", type=Path, help="a folder of deliveries not added yet (e.g. ~/Downloads)")
+    ap.add_argument("--pending", type=Path, help="a folder of deliveries not added yet (e.g. deliveries)")
     ap.add_argument("--out", type=Path, required=True, help="the full table (CSV)")
     a = ap.parse_args()
     meps, listed = member_list()

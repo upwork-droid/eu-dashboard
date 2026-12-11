@@ -94,8 +94,11 @@ def parse_card(path):
         card['pl'].append(pl)
     return card
 
-def attach(people, src, out_cards):
-    """src = 5_member_analysis/clustering; out_cards = folder to copy the PDFs into."""
+def attach(people, src, out_cards, commissioners=None):
+    """src = 5_member_analysis/clustering; out_cards = folder to copy the PDFs into. commissioners: {mep_id: the Commissioner's
+    entry} (ids 990001 on, 10 Dec 2026), matched on the id only; None = their cards are left out (a build without their posts).
+    One call for everyone: the PDFs it didn't attach are removed from out_cards."""
+    commissioners = commissioners or {}
     f = os.path.join(src, 'member_analysis.csv')
     if not os.path.exists(f):
         print('comment cards: none found'); return
@@ -107,9 +110,12 @@ def attach(people, src, out_cards):
     keep, missing = set(), []
     for r in csv.DictReader(open(f, encoding='utf-8-sig')):
         mid = str(r.get('mep_id') or '').strip() or (re.search(r'-(\d+)$', r.get('member_id') or '') or [None, ''])[1]   # EU: the EP id ends the member id
-        ix = [byid[mid]] if mid in byid else byname.get(fold(r.get('member_name_en')), [])
+        com = commissioners.get(mid)
+        if com is None and mid.startswith('9900'):   # a Commissioner's card in a build without them: left out, not "not matched"
+            continue
+        ix = [] if com is not None else [byid[mid]] if mid in byid else byname.get(fold(r.get('member_name_en')), [])
         html = os.path.join(src, 'cards', r['member_id'] + '_card.html')
-        if len(ix) != 1 or not os.path.exists(html):
+        if (com is None and len(ix) != 1) or not os.path.exists(html):
             missing.append(r.get('member_name_en') or r.get('mep_id')); continue
         cc = parse_card(html)
         cc['aid'] = r['member_id']   # 5_member_analysis id (joins clusters.csv and the raw comments)
@@ -120,8 +126,9 @@ def attach(people, src, out_cards):
         if os.path.exists(pdf):
             name = r['member_id'] + '.pdf'
             shutil.copyfile(pdf, os.path.join(out_cards, name)); keep.add(name); cc['pdf'] = name
-        people[ix[0]]['cc'] = cc
+        (com if com is not None else people[ix[0]])['cc'] = cc
     for x in set(os.listdir(out_cards)) - keep:   # cards no longer in the analysis
         try: os.remove(os.path.join(out_cards, x))
         except OSError: pass
-    print('comment cards:', sum(1 for p in people if p.get('cc')), 'MEPs', '| not matched:', missing or 'none')
+    print('comment cards:', sum(1 for p in people if p.get('cc')), 'MEPs', '| not matched:', missing or 'none',
+          f"| Commissioners: {sum(1 for c in commissioners.values() if c.get('cc'))}" if commissioners else '')

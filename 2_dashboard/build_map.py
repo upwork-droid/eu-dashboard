@@ -503,17 +503,14 @@ TBQ = None
 qj = os.path.join(TOB, 'group_survey.json')   # optional: answers of the political groups to a survey (README: "Input files")
 if os.path.exists(qj): TBQ = json.load(open(qj, encoding='utf-8'))
 
-# what commenters say: member comment cards (optional; Tobacco page member view)
-try:
-    import comment_cards
-    comment_cards.attach(people, path(CFG.get('comment_cards_folder') or '5_member_analysis/clustering'), os.path.join(OUT, 'pub', 'cards'))
-except Exception as e:
-    print('comment cards skipped:', e)
+# what commenters say: member comment cards (Tobacco page member view): attached after the Commissioners are read (below), in one
+# call for the MEPs and the Commissioners, since attach() removes the card PDFs it didn't attach
 
 
 # who engages on LinkedIn (optional): 1_social_media/make_linkedin_audience.py condenses the processed LinkedIn JSONs
 LA = path(CFG.get('linkedin_audience') or '1_social_media/linkedin_audience_summary.json')
 LA_N = 0
+la_of = la_tob = None   # (set below when the summary exists; the Commissioners' cards use them too, 10 Dec 2026)
 if os.path.exists(LA):
     acc = {a['key'].lower(): a for a in json.load(open(LA, encoding='utf-8'))['accounts'] if a.get('status') == 'completed' or a.get('posts')}   # a file whose AI step failed still has the collected posts and engagers
     def bare(n):   # "Dr. Jan-Niclas Gesenhues, MEP" -> "jan niclas gesenhues"
@@ -523,17 +520,19 @@ if os.path.exists(LA):
         return ' '.join(f)
     mepby = {bare(p['n']): i for i, p in enumerate(people)}
     used = set()
-    for i, p in enumerate(people):
-        hits = sorted((acc[k] for k in dict.fromkeys(p['_lik']) if k and k in acc), key=lambda a: -a['posts'])
-        if not hits: continue
-        a = hits[0]; used.add(a['key'].lower()); LA_N += 1
+    def la_hit(keys):
+        """the summary's account for these LinkedIn account keys (the one with the most posts), or None"""
+        hits = sorted((acc[k] for k in dict.fromkeys(keys) if k and k in acc), key=lambda a: -a['posts'])
+        return hits[0] if hits else None
+    def la_of(p, a, i=None):
+        """the card's "LinkedIn: who engages" for member p (an MEP, people[i], or a Commissioner: i None) from account a"""
         m = lambda n: mepby.get(bare(n)) if mepby.get(bare(n)) != i else None
-        me = bare(p['n'])   # the MEP's own replies on their posts are left out of the lists
+        me = bare(p['n'])   # the member's own replies on their posts are left out of the lists
         roles = {x[0]: x[1] for x in a['top'] + a['cmt'] if x[1]}   # commenters often come without a headline: borrow it from the same name
         who = lambda x: [x[0], (x[1] or roles.get(x[0], '')), x[2], x[3], x[4], x[5], x[6], x[7], m(x[0])]
         # everything the processed LinkedIn file holds, condensed (the card's "LinkedIn: who engages" section). Posts and reactions:
         # the dashboard's own counts (its LinkedIn export and the engager collection differ by a few posts), as the own-post cards
-        p['la'] = {'n': p['lip'], 'r': p['lir'], 'c': a['comments'], 'pe': a['people'], 'og': a['orgs'], 'pd': a['post_dates'],
+        return {'n': p['lip'], 'r': p['lir'], 'c': a['comments'], 'pe': a['people'], 'og': a['orgs'], 'pd': a['post_dates'],
                    'fe': a['fetched'], 'at': a['analysed_at'], 'mo': a['model'], 'rt': a['rtypes'], 'cap': a['capped'],
                    'tp': [[t[0], t[1], t[2], t[3]] for t in a['topics']], 'ua': a['unassigned'],
                    'tpo': [[x[0], (x[1] or ''), x[2], x[3], x[4], x[5]] for x in a['toppost'][:5]],
@@ -543,23 +542,32 @@ if os.path.exists(LA):
                    'meps': [[x[0], x[1], x[2], x[3], mepby.get(bare(x[0]))] for x in a['meps'] if bare(x[0]) != me],
                    'lim': a['limits'], 'rm': a['rank_method'], '_file': a['file'],
                    'st': None if a['status'] == 'completed' else [a['status'], a.get('stage'), a.get('translated')]}
+    for i, p in enumerate(people):
+        a = la_hit(p['_lik'])
+        if not a: continue
+        used.add(a['key'].lower()); LA_N += 1
+        p['la'] = la_of(p, a, i)
     # tobacco on LinkedIn (1_social_media/linkedin_tobacco_scan.py, hand review in linkedin_tobacco_review.csv): industry and tobacco-control
     # people/organisations among the engagers (by their own headline), and the MEP's own posts that mention tobacco or nicotine
     TSD = path(CFG.get('linkedin_tobacco_scan') or '1_social_media/linkedin_tobacco_scan')
     TS = {unicodedata.normalize('NFC', os.path.basename(f)): json.load(open(f, encoding='utf-8')) for f in glob.glob(os.path.join(TSD, '*.json'))} if os.path.isdir(TSD) else {}
     tsn = 0
-    for q in people:
-        if not q.get('la'): continue
+    def la_tob(q):
+        """the LinkedIn tobacco scan's result on member q's card (q['la']['tob']); True when there is one"""
         t = TS.get(unicodedata.normalize('NFC', q['la'].pop('_file', '')).replace('_posts_data_processed.json', '.json'))
-        if not t: continue
+        if not t: return False
         rank = lambda x: (-(x[3] or 0), -((x[4] or 0) + (x[5] or 0)))
         q['la']['tob'] = {'ind': [[x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[8], x[9]] for x in sorted((x for x in t['industry_engagers'] if x[7] == 'ind'), key=rank)],
                           'ctl': [[x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[8], x[9]] for x in sorted((x for x in t['industry_engagers'] if x[7] == 'ctl'), key=rank)],
                           'posts': [[x[0], x[1], x[2]] for x in t['tobacco_posts']]}
-        tsn += 1
+        return True
+    for q in people:
+        if q.get('la') and la_tob(q): tsn += 1
     print('LinkedIn tobacco scan:', tsn, 'MEPs |', sum(1 for q in people if (q.get('la') or {}).get('tob', {}).get('ind')), 'with industry engagers |',
           sum(1 for q in people if (q.get('la') or {}).get('tob', {}).get('ctl')), 'with tobacco-control engagers |', sum(1 for q in people if (q.get('la') or {}).get('tob', {}).get('posts')), 'with tobacco posts')
-    print('LinkedIn audience:', LA_N, 'MEPs |', len(acc), 'accounts in the summary | not matched to an MEP:', sorted(set(acc) - used) or 'none')
+    COMM_LI = {lik(r[c]) for r in read_table(os.path.join(DATA, 'commissioners.csv')) for c in ('linkedin_url', 'linkedin_url_2') if r.get(c)}
+    print('LinkedIn audience:', LA_N, 'MEPs |', len(acc), 'accounts in the summary | not matched to an MEP:', sorted(set(acc) - used - COMM_LI) or 'none',
+          '| Commissioners\' accounts:', len(set(acc) & COMM_LI))
 for p in people: p.pop('_lik', None)
 
 # what they post about on each platform with own-post deliveries (1_social_media/own_post_platforms.py: X, Facebook; topics by
@@ -644,6 +652,13 @@ for r in read_table(os.path.join(DATA, 'commissioners.csv')):
     # (post_topics.py ran on their posts in add_posts.py); posts and reactions = their own period's counts, as on their map card.
     # Only when their posts are shown: a build without them carries no Commissioner post data at all
     cid = text(col(r, 'mep id'))
+    c['_cid'] = cid   # (for the comment cards below; removed there)
+    # LinkedIn: who engages (make_linkedin_audience.py, their delivery added 10 Dec 2026), the MEPs' section on their own period's counts
+    la_a = la_hit([lik(urls['li']), lik(col(r, 'linkedin url 2'))]) if (SHOW_COMM and la_of) else None
+    if la_a:
+        c['la'] = la_of(c, la_a)
+        la_tob(c)
+        c['la'].pop('_file', None)
     for plat, e in OWN_POSTS.items():
         t = OWN_TOPICS.get(plat, {}).get(cid) if SHOW_COMM else None
         if t:
@@ -651,6 +666,16 @@ for r in read_table(os.path.join(DATA, 'commissioners.csv')):
                             'tpo': t['tpo'], 'tob': t['tob'], 'mo': t.get('model'), 'at': (t.get('updated') or '')[:10], 'acc': t.get('account')}
     COMM.append(c)
 COMM.sort(key=lambda c: c['o'])
+
+# what commenters say: member comment cards (optional; Tobacco page member view), the MEPs' and, in a build with their posts, the
+# Commissioners' (their comments went through the same steps, scripts/add_data.py, 10 Dec 2026)
+try:
+    import comment_cards
+    comment_cards.attach(people, path(CFG.get('comment_cards_folder') or '5_member_analysis/clustering'), os.path.join(OUT, 'pub', 'cards'),
+                         {c['_cid']: c for c in COMM} if SHOW_COMM else None)
+except Exception as e:
+    print('comment cards skipped:', e)
+for c in COMM: c.pop('_cid', None)
 print(f'commissioners: their period {CT0} – {CEND} ({CNW} weeks) | first 3 months {CPRE[0]} – {CPRE[1]} | last 3 months {CREC[0]} – {CREC[1]}')
 print('commissioners', len(COMM), '| with posts in the post files:', sum(1 for c in COMM if any(c[k + 'p'] for k, _ in PLAT)),
       '| platform cards:', ', '.join(f"{e['name']} {sum(1 for c in COMM if e['card'] in c)}" for e in OWN_POSTS.values()), '| member states without one:', sorted({f['properties']['name'] for f in GEO['features'] if f['properties'].get('eu')} - {c['ms'] for c in COMM}) or 'none')

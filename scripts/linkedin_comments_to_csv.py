@@ -12,8 +12,8 @@ The MEP comes from 1_social_media/all_linkedin_profiles_posts.csv (account_key "
 post dates. A comment is the MEP's own when its author's handle is the profile's handle.
 
 New profiles (5 Dec 2026): LinkedIn is one file per MEP now (scripts/split_per_mep.py), so a new or updated profile is a delivery:
-  ... linkedin_comments_to_csv.py --profiles profiles/<handle>_posts_data_processed.json --out-dir ~/Downloads/li_delivery
-  ... scripts/add_data.py ~/Downloads/li_delivery/linkedin_comments_translated.csv        (merged into each MEP's file)
+  ... linkedin_comments_to_csv.py --profiles profiles/<handle>_posts_data_processed.json --out-dir deliveries/li_delivery
+  ... scripts/add_data.py deliveries/li_delivery/linkedin_comments_translated.csv        (merged into each MEP's file)
 A profile whose MEP isn't in the post list stops the conversion before anything is written (it was left out with a note at the
 end); --skip-unmatched leaves such profiles out on purpose, and lists them.
 """
