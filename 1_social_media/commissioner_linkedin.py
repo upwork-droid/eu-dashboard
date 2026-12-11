@@ -3,12 +3,16 @@
   cd "/Users/urtepuodziunaite/Desktop/November 2026/EU_TPD_dashboard"
   ~/miniconda3/envs/profile_analysis/bin/python 1_social_media/commissioner_linkedin.py deliveries/commissioners/linkedin_2026-12-10 --check
   ~/miniconda3/envs/profile_analysis/bin/python 1_social_media/commissioner_linkedin.py deliveries/commissioners/linkedin_2026-12-10
+  ... --posts-only     only the posts step (e.g. to put the posts back from a delivery already processed)
 
 Three steps, each the MEPs' own:
-  posts     their posts into all_linkedin_profiles_posts.csv (one row per post, under their mep_id 9900xx, as their posts on the other
-            platforms since 9 Dec): build_map.py takes Commissioner rows out of the MEPs' numbers (COMM_KEYS) and shows them only in a
-            build with commissioner_posts on. Merged by post_id: a delivered post replaces its row, every other row is kept; the file
-            it replaces goes to 1_social_media/_replaced/<time>/ first.
+  posts     their posts into commissioner_linkedin_posts.csv, their own file (one row per post, under their mep_id 9900xx), merged by
+            post_id: a delivered post replaces its row, every other row is kept (the file it replaces goes to _replaced/<time>/
+            first). Then lay_over() adds them to all_linkedin_profiles_posts.csv, as make_post_files.py does after every rebuild of
+            that file (it is rebuilt from the MEPs' LinkedIn export on every post delivery: before 11 Dec 2026 the Commissioners'
+            posts were written into it directly and the next rebuild dropped them). A post already in that file (an MEP's) stays
+            the MEP's. build_map.py takes Commissioner rows out of the MEPs' numbers (COMM_KEYS) and shows them only in a build
+            with commissioner_posts on.
   audience  make_linkedin_audience.py on the delivery: who engages, post topics (the card's "LinkedIn: who engages"); it adds the
             Commissioners' accounts to linkedin_audience_summary.json, the MEPs' entries stay as they are.
   comments  scripts/linkedin_comments_to_csv.py on the delivery -> <delivery>/comments/linkedin_comments_translated.csv, a comment
@@ -35,9 +39,40 @@ if ROOT.name != "EU_TPD_dashboard":
 sys.path.insert(0, str(HERE))
 import commissioners  # noqa: E402
 
-POSTS = HERE / "all_linkedin_profiles_posts.csv"
+POSTS = HERE / "all_linkedin_profiles_posts.csv"           # the dashboard's LinkedIn post file (rebuilt by make_post_files.py)
+OWN = HERE / "commissioner_linkedin_posts.csv"            # the Commissioners' LinkedIn posts, kept here between rebuilds
 SUFFIX = "_posts_data_processed.json"
 csv.field_size_limit(sys.maxsize)
+
+
+def read_rows(path):
+    with open(path, encoding="utf-8-sig", newline="") as fh:
+        reader = csv.DictReader(fh)
+        return reader.fieldnames, list(reader)
+
+
+def write_rows(path, cols, rows):
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)   # all at once: a reader never sees half a file
+
+
+def lay_over():
+    """The Commissioners' LinkedIn posts (commissioner_linkedin_posts.csv) into all_linkedin_profiles_posts.csv: Commissioner rows
+    there are replaced by the kept file's, MEP rows stay as they are, and a post already an MEP's stays the MEP's (a post is kept
+    once, its first owner keeps it). make_post_files.py calls this after every rebuild of the post file. -> (added, kept with an MEP)"""
+    if not OWN.exists() or not POSTS.exists():
+        return 0, 0
+    cols, rows = read_rows(POSTS)
+    meps = [r for r in rows if not r.get("mep_id", "").startswith("9900")]
+    taken = {r["post_id"] for r in meps}
+    _, own = read_rows(OWN)
+    add = [r for r in own if r["post_id"] not in taken]
+    write_rows(POSTS, cols, meps + [{c: r.get(c, "") for c in cols} for r in add])
+    return len(add), len(own) - len(add)
 
 
 def info(post):
@@ -75,6 +110,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("folder", type=Path, help="the delivery: a folder of <handle>_posts_data_processed.json")
     ap.add_argument("--check", action="store_true", help="show what it would do; write nothing")
+    ap.add_argument("--posts-only", action="store_true", help="only the posts step (not the audience and the comments)")
     a = ap.parse_args()
     folder = a.folder.expanduser().resolve()
     files = sorted(p for p in folder.glob(f"*{SUFFIX}") if not p.name.startswith("."))
@@ -102,29 +138,27 @@ def main():
         r = rows_of(f, owner, url)
         new += r
         print(f"  {owner['name']:<24} {f.name[: -len(SUFFIX)]:<34} {len(r):>4} posts")
-    with open(POSTS, encoding="utf-8-sig", newline="") as fh:
-        reader = csv.DictReader(fh)
-        cols, old = reader.fieldnames, list(reader)
+    cols, _ = read_rows(POSTS)   # the kept file has the post file's columns
+    old = read_rows(OWN)[1] if OWN.exists() else []
     ids = {r["post_id"] for r in new}
     kept = [r for r in old if r["post_id"] not in ids]
-    mep_rows = sum(1 for r in old if not r.get("mep_id", "").startswith("9900"))
-    print(f"posts: {len(new)} Commissioner posts from {len(found)} accounts; {len(old) - len(kept)} rows of the post file replaced, "
-          f"{len(kept)} kept ({mep_rows} MEP rows, unchanged)")
+    print(f"posts: {len(new)} Commissioner posts from {len(found)} accounts; {len(old) - len(kept)} rows of {OWN.name} replaced, "
+          f"{len(kept)} kept")
     if a.check:
         print("--check: nothing written")
         return
 
-    backup = HERE / "_replaced" / time.strftime("%Y%m%d-%H%M%S")
-    backup.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(POSTS, backup / POSTS.name)
-    tmp = POSTS.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=cols)
-        w.writeheader()
-        w.writerows(kept)
-        w.writerows({c: r.get(c, "") for c in cols} for r in new)
-    tmp.replace(POSTS)
-    print(f"posts: written ({POSTS.name}; the previous file in {backup.relative_to(ROOT)})")
+    if OWN.exists():
+        backup = HERE / "_replaced" / time.strftime("%Y%m%d-%H%M%S")
+        backup.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(OWN, backup / OWN.name)
+        print(f"posts: the previous {OWN.name} in {backup.relative_to(ROOT)}")
+    write_rows(OWN, cols, kept + [{c: r.get(c, "") for c in cols} for r in new])
+    added, with_mep = lay_over()
+    print(f"posts: {OWN.name} written; {added} Commissioner posts in {POSTS.name}"
+          + (f" ({with_mep} already an MEP's, left with the MEP)" if with_mep else "") + " (its MEP rows unchanged)")
+    if a.posts_only:
+        return
 
     print("audience: make_linkedin_audience.py ...", flush=True)
     subprocess.run([sys.executable, str(HERE / "make_linkedin_audience.py"), str(folder)], check=True)

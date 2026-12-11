@@ -110,10 +110,15 @@ def merge(old, new, replace=False):
     diff = (upd["text_en"] != old.loc[known, "text_en"]) | (upd["text_original"] != old.loc[known, "text_original"])
     text_changed |= set(upd.loc[diff, "mep_id"])
     counts_changed = (upd[COUNTS] != old.loc[known, COUNTS]).any(axis=1)
+    # a post that moves to another member (a collaboration post delivered under its other account) changes both members' posts:
+    # both get their topics and counts redone (11 Dec 2026: before, a move counted as no change)
+    moved = upd["mep_id"] != old.loc[known, "mep_id"]
+    owners = set(upd.loc[moved, "mep_id"]) | set(old.loc[upd.index[moved], "mep_id"])
+    text_changed |= owners
     merged = pd.concat([old.drop(index=known), upd, new.loc[fresh]])[COLUMNS].reset_index(drop=True)
     merged = merged.sort_values(["mep_id", "post_created_at_utc", "post_id"])
     report = {"posts_before": len(old), "posts_after": len(merged), "added": len(fresh), "text_changed": int(diff.sum()),
-              "counts_changed": int(counts_changed.sum()), "meps_with_new_text": sorted(text_changed, key=int),
+              "counts_changed": int(counts_changed.sum()), "moved": int(moved.sum()), "meps_with_new_text": sorted(text_changed, key=int),
               "meps_changed": sorted(text_changed | set(upd.loc[counts_changed, "mep_id"]), key=int)}
     return merged.reset_index(drop=True), report
 

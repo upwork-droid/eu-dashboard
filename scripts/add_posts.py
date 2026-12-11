@@ -76,7 +76,7 @@ def main():
         unknown = own_posts.check_meps(new, known)
         say(f"  {len(new):,} posts in the delivery, from {new['mep_id'].nunique()} MEPs ({new['source_url'].str.lower().nunique()} accounts)")
         say(f"  merged: {report['posts_before']:,} -> {report['posts_after']:,} posts | new {report['added']:,} | text changed "
-            f"{report['text_changed']:,} | counts changed {report['counts_changed']:,}" + (" | REPLACES every earlier post" if a.replace else ""))
+            f"{report['text_changed']:,} | counts changed {report['counts_changed']:,} | moved to another member {report.get('moved', 0):,}" + (" | REPLACES every earlier post" if a.replace else ""))
         say(f"  MEPs whose posts changed: {len(report['meps_changed'])} ({len(report['meps_with_new_text'])} with new text; the topics step also "
             f"takes any MEP an earlier, interrupted run left)")
         if unknown:

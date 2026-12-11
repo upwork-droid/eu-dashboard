@@ -155,16 +155,18 @@ def commissioner_posts(platform, path, limit=None):
                         "Fit in period": pick(d, "Fit in period").replace("", "Y").values, "text": list(text),
                         "translated_comment": pick(d, spec["english"] or "_").values})
     out = out[out["post_id"].str.strip() != ""].drop_duplicates("post_id")
-    # a collaboration post (Instagram: one post under two accounts) that is already an MEP's stays the MEP's: posts are kept once
-    # by post_id (as between MEPs), and taking it over would move that MEP's numbers. The Commissioner's card counts it no more
+    # a collaboration post (Instagram: one post under two accounts) already stored under another member stays theirs: posts are
+    # kept once by post_id, and its first owner keeps it, so a later delivery never moves anyone's numbers (MEP or Commissioner:
+    # until 11 Dec 2026 only an MEP's stayed, and a Commissioners' delivery took over 42 posts of other Commissioners)
     from own_post_platforms import merged_path
     if os.path.exists(merged_path(platform)):
-        m = pd.read_csv(merged_path(platform), usecols=["post_id", "mep_id"], **READ)
-        meps_own = set(m.loc[~m["mep_id"].isin(commissioners.ids()), "post_id"])
-        shared = out["post_id"].isin(meps_own)
+        m = pd.read_csv(merged_path(platform), usecols=["post_id", "mep_id"], **READ).drop_duplicates("post_id")
+        stored = out["post_id"].map(m.set_index("post_id")["mep_id"])
+        shared = stored.notna() & (stored != out["mep_id"])
         if shared.any():
-            say(f"  {int(shared.sum()):,} posts already an MEP's (collaborations) left with the MEP: "
-                f"{out.loc[shared, 'full_name'].value_counts().to_dict()}")
+            kind = stored[shared].map(lambda x: "a Commissioner" if x in commissioners.ids() else "an MEP")
+            say(f"  {int(shared.sum()):,} posts already another member's (collaborations) left with them "
+                f"({kind.value_counts().to_dict()}): {out.loc[shared, 'full_name'].value_counts().to_dict()}")
             out = out[~shared]
     say(f"  {len(out):,} posts of {out['mep_id'].nunique()} Commissioners ({out['source_url'].nunique()} accounts), every account "
         f"found in {Path(commissioners.LIST).name}")

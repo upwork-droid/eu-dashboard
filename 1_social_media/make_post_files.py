@@ -68,3 +68,10 @@ from added_data import apply_posts
 for platform in ('facebook', 'instagram'):
     out_n, in_n = apply_posts(platform)
     if in_n: print(f'{platform}: {in_n:,} posts of accounts added later (in place of {out_n:,} export rows)')
+
+# The Commissioners' LinkedIn posts (commissioner_linkedin.py keeps them in commissioner_linkedin_posts.csv): added after every
+# rebuild of the LinkedIn post file, which the export above writes with the MEPs' posts only (11 Dec 2026)
+from commissioner_linkedin import lay_over as commissioner_linkedin
+added, with_mep = commissioner_linkedin()
+if added or with_mep: print(f'LinkedIn: {added:,} Commissioner posts added from commissioner_linkedin_posts.csv'
+                            + (f' ({with_mep:,} already an MEP\'s, left with the MEP)' if with_mep else ''))
