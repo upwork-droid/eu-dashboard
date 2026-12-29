@@ -165,6 +165,8 @@ $PY 1_social_media/commissioner_linkedin.py deliveries/commissioners/linkedin_<d
 python3 1_social_media/linkedin_tobacco_scan.py deliveries/commissioners/linkedin_<date>         # tobacco engagers (free, no AI)
 # Facebook, Instagram, TikTok, YouTube comments -> the MEPs' formats (deliveries/commissioners/comments_<date>/)
 $PY 1_social_media/commissioner_comments.py --check                                              # then without --check
+# X (one zip, posts and comments, not translated: translated here on ICA, free) -> both deliveries, then add_posts.py x and add_data.py
+$PY 1_social_media/commissioner_x.py --check                                                     # then without --check
 # all of them through steps 1-6 (only these members; ICA, free)
 $PY scripts/add_data.py deliveries/commissioners/comments_<date>/*/*.csv deliveries/commissioners/linkedin_<date>/comments/linkedin_comments_translated.csv --check
 ```
