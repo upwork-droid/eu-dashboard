@@ -48,9 +48,20 @@ def flat(d):   # Chroma metadata: no None, no lists
     return out
 
 
-def main():
-    data = json.load(open(os.path.join(HERE, 'output', 'people.json'), encoding='utf-8'))
-    people = data['people'] if isinstance(data, dict) else data
+def commissioner_profile(p):   # (export_commissioners.py: the same records, for the Commissioners)
+    br = p.get('br') or {}
+    return (f"Profile: Member of the European Commission from {p.get('ms') or 'an unknown member state'}: {p['pf'] if p.get('role') == 'President' else '; '.join(br.get('posts') or [])}."
+            + (f" European party: {p['ep']}." if p.get('ep') else '') + (f" National party: {p['np']}." if p.get('np') else '')
+            + (f" Responsible for: {p['tob']}." if p.get('tob') else '')
+            + (f" Background: {br['career']}" if br.get('career') else '') + (f" Education: {br['edu']}." if br.get('edu') else '')
+            + (f" Earlier posts: {'; '.join(br['past'])}." if br.get('past') else '')
+            + " Not an MEP: no EP group, committees or votes in the Parliament. Tobacco ties of Commissioners were not searched.")
+
+
+def main(people=None, name='member_cards'):
+    if people is None:
+        data = json.load(open(os.path.join(HERE, 'output', 'people.json'), encoding='utf-8'))
+        people = data['people'] if isinstance(data, dict) else data
     os.makedirs(OUT, exist_ok=True)
     recs, clusters = [], {}   # (analysis id, platform, label) -> cluster row (description, size)
     if os.path.exists(CLUSTERS):
@@ -81,6 +92,7 @@ def main():
                + f" Tobacco: {SEAT[cat]}."
                + (f" Member of a tobacco-related network: {p['cau']}." if p.get('cau') else '')
                + (f" On file: {len(tb)} evidence items ({n_ind} industry-side, {n_ctl} tobacco-control)." if tb else " No tobacco evidence on file."))
+        if p.get('com'): txt = commissioner_profile(p)
         add('profile', '', txt, gender=p.get('gender'), age=p.get('age'), terms=br.get('terms'), leadership_post='; '.join(br.get('posts') or []),
             leadership_level=br.get('level'), committees=cms, has_tobacco_evidence=bool(tb), source_url=p.get('hp'))
         for n, e in enumerate(tb, 1):
@@ -100,7 +112,7 @@ def main():
             cm = dict(analysis_id=c.get('aid'), comments_total=c.get('n'), comments_period=c.get('per'), low_confidence=bool(c.get('flag')), source='Comment card')
             plats = [x for x in c.get('pl') or [] if x.get('c')]
             add('comments_overview', '', f"What people say in the comments on their own social media posts: {c.get('n'):,} usable comments, {c.get('per')}. "
-                f"Stance toward this MEP: {mix(c.get('st'))}. Comments per platform: " + '; '.join(f"{x['k']} {x['c']:,}" for x in plats) + '.'
+                f"Stance toward this {'Commissioner' if p.get('com') else 'MEP'}: {mix(c.get('st'))}. Comments per platform: " + '; '.join(f"{x['k']} {x['c']:,}" for x in plats) + '.'
                 + (f" {c['flag']}." if c.get('flag') else '') + (f" Caveats: {' '.join(c.get('cv') or [])}" if c.get('cv') else ''),
                 **cm, **{f'pct_{s}': pct.get(s, 0.0) for s in ('supportive', 'mixed', 'neutral', 'critical')})
             for sec, key, lead in (('comments_posts_about', 'pa', 'What they post about'), ('comments_loved_for', 'lf', 'What they are loved for'),
@@ -120,13 +132,13 @@ def main():
             add('web', '', f"Automated web-search profile (context only, not evidence; lean: {w.get('lean')}): {w.get('s')}", tag='context only',
                 side=w.get('lean'), source_url=' | '.join(w.get('urls') or []))
 
-    with open(os.path.join(OUT, 'member_cards.jsonl'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(OUT, f'{name}.jsonl'), 'w', encoding='utf-8') as f:
         for r in recs: f.write(json.dumps(r, ensure_ascii=False) + '\n')
     keys = ['id', 'document'] + sorted({k for r in recs for k in r['metadata']})
-    with open(os.path.join(OUT, 'member_cards.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+    with open(os.path.join(OUT, f'{name}.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.DictWriter(f, keys); w.writeheader()
         for r in recs: w.writerow({'id': r['id'], 'document': r['document'], **r['metadata']})
-    print(f"{len(recs)} records for {len(people)} MEPs ->", os.path.join(OUT, 'member_cards.jsonl'))
+    print(f"{len(recs)} records for {len(people)} {'Commissioners' if name != 'member_cards' else 'MEPs'} ->", os.path.join(OUT, f'{name}.jsonl'))
 
 
 if __name__ == '__main__':

@@ -565,22 +565,19 @@ def main():
     if "dashboard" in todo:
         minutes = 0
         # the site, then MAIA's card files from it (member_cards.jsonl, platform_cards.jsonl): they read people.json
-        for script in ("build_map.py", "export_for_chroma.py", "export_platform_cards.py"):
+        for script in ("build_map.py", "export_for_chroma.py", "export_platform_cards.py", "export_commissioners.py"):
             minutes += run("dashboard", run_dir, ["python3", script], cwd=ROOT / "2_dashboard")
         say(f"dashboard rebuilt into {SITE.relative_to(ROOT)}/, MAIA's card files in 2_dashboard/output/chroma/ ({minutes:.1f} min)")
 
     note = unfinished_note(started)
     if note:
         say(note)
-    mep_ids = ",".join(sorted({u["mep"]["mep_id"] for u in units} - commissioners.ids()))   # MAIA: MEPs only, until it takes the Commissioners
+    mep_ids = ",".join(sorted({u["mep"]["mep_id"] for u in units}))   # (the Commissioners too: MAIA holds them since maia-db 027)
     say(f"\nDone in {(time.time() - started) / 60:.0f} min. Logs: {run_dir.relative_to(ROOT)}/")
     say("Put it live (the dashboard code is unchanged, so only the data goes up):")
     say(f'  cd "{ROOT}"')
     say("  " + DEPLOY.format(version=next_version()))
-    if not mep_ids:
-        say("MAIA: nothing to load (only Commissioners: MAIA leaves them out until it takes them)")
-        return
-    say("Then MAIA's database, for these MEPs (check first; the vector gate stops it on any gap):")
+    say("Then MAIA's database, for these members (check first; the vector gate stops it on any gap):")
     say(f'  cd "{ROOT.parent / "maia" / "maia-ingest"}" && DATABASE_URL=... ../.venv/bin/python -m maia_ingest --delta --members {mep_ids} --embed openai --check')
 
 

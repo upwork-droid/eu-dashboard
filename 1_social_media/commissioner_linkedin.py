@@ -41,6 +41,7 @@ import commissioners  # noqa: E402
 
 POSTS = HERE / "all_linkedin_profiles_posts.csv"           # the dashboard's LinkedIn post file (rebuilt by make_post_files.py)
 OWN = HERE / "commissioner_linkedin_posts.csv"            # the Commissioners' LinkedIn posts, kept here between rebuilds
+TEXTS = HERE / "LI_translated_comments" / "commissioner_posts_translated.csv"   # the same posts' words (read by MAIA, maia-ingest)
 SUFFIX = "_posts_data_processed.json"
 csv.field_size_limit(sys.maxsize)
 
@@ -73,6 +74,15 @@ def lay_over():
     add = [r for r in own if r["post_id"] not in taken]
     write_rows(POSTS, cols, meps + [{c: r.get(c, "") for c in cols} for r in add])
     return len(add), len(own) - len(add)
+
+
+def keep_texts(delivery):
+    """The posts' words (linkedin_posts_translated.csv of the delivery) into TEXTS, by post_id: a delivered post replaces its row."""
+    cols, new = read_rows(delivery)
+    ids = {r["post_id"] for r in new}
+    old = [r for r in read_rows(TEXTS)[1] if r["post_id"] not in ids] if TEXTS.exists() else []
+    write_rows(TEXTS, cols, old + new)
+    return len(old) + len(new)
 
 
 def info(post):
@@ -167,6 +177,7 @@ def main():
     print(f"comments: linkedin_comments_to_csv.py -> {out.relative_to(ROOT)} ...", flush=True)
     subprocess.run([sys.executable, str(ROOT / "scripts" / "linkedin_comments_to_csv.py"), "--profiles", *map(str, (f for f, _, _ in found)),
                     "--out-dir", str(out)], check=True)
+    print(f"texts: {keep_texts(out / 'linkedin_posts_translated.csv'):,} posts in {TEXTS.relative_to(ROOT)} (MAIA reads them)")
     print(f"\nNext (the comment cards): scripts/add_data.py {(out / 'linkedin_comments_translated.csv').relative_to(ROOT)} --check")
 
 

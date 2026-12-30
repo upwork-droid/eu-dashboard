@@ -110,9 +110,10 @@ POINTS = {'linkedin': ('la', linkedin_points), **{k: (e['card'], own_points(k)) 
 NAMES = {'linkedin': 'LinkedIn', **{k: e['name'] for k, e in OWN_POSTS.items()}}
 
 
-def main():
-    data = json.load(open(os.path.join(HERE, 'output', 'people.json'), encoding='utf-8'))
-    people = data['people'] if isinstance(data, dict) else data
+def main(people=None, name='platform_cards'):   # (export_commissioners.py passes the Commissioners)
+    if people is None:
+        data = json.load(open(os.path.join(HERE, 'output', 'people.json'), encoding='utf-8'))
+        people = data['people'] if isinstance(data, dict) else data
     os.makedirs(OUT, exist_ok=True)
     recs = []
     for p in people:
@@ -127,14 +128,14 @@ def main():
                 recs.append({'id': f"{p['mep']}-{platform}-{category}", 'document': f"{head} | {platform} · {category} | {text.strip()}",
                              'metadata': {**base, 'category': category}})
 
-    with open(os.path.join(OUT, 'platform_cards.jsonl'), 'w', encoding='utf-8') as f:
+    with open(os.path.join(OUT, f'{name}.jsonl'), 'w', encoding='utf-8') as f:
         for r in recs: f.write(json.dumps(r, ensure_ascii=False) + '\n')
     keys = ['id', 'document'] + sorted({k for r in recs for k in r['metadata']})
-    with open(os.path.join(OUT, 'platform_cards.csv'), 'w', encoding='utf-8-sig', newline='') as f:
+    with open(os.path.join(OUT, f'{name}.csv'), 'w', encoding='utf-8-sig', newline='') as f:
         w = csv.DictWriter(f, keys); w.writeheader()
         for r in recs: w.writerow({'id': r['id'], 'document': r['document'], **r['metadata']})
     meps = len({r['metadata']['mep_id'] for r in recs})
-    print(f"{len(recs)} platform-card records for {meps} MEPs ->", os.path.join(OUT, 'platform_cards.jsonl'))
+    print(f"{len(recs)} platform-card records for {meps} {'Commissioners' if name != 'platform_cards' else 'MEPs'} ->", os.path.join(OUT, f'{name}.jsonl'))
 
 
 if __name__ == '__main__':

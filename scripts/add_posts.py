@@ -40,7 +40,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "1_social_media"))
 sys.path.insert(0, str(ROOT / "scripts"))
-import commissioners  # noqa: E402  (the Commissioners as members, 9 Dec 2026: their posts go the same way; MAIA later)
+import commissioners  # noqa: E402  (the Commissioners as members, 9 Dec 2026: their posts go the same way, to MAIA too)
 import own_posts  # noqa: E402
 from add_data import DEPLOY, MEP_LIST, PY, READ, SITE, SOCIAL, next_version, run, say, stop  # noqa: E402
 
@@ -117,23 +117,19 @@ def main():
         say(f"topics    {tail[0] if tail else 'done'} ({minutes:.0f} min)")
     if "dashboard" in todo:
         minutes = 0
-        for script in ("build_map.py", "export_for_chroma.py", "export_platform_cards.py"):
+        for script in ("build_map.py", "export_for_chroma.py", "export_platform_cards.py", "export_commissioners.py"):
             minutes += run("dashboard", run_dir, ["python3", script], cwd=ROOT / "2_dashboard")
         say(f"dashboard rebuilt into {SITE.relative_to(ROOT)}/, MAIA's card files in 2_dashboard/output/chroma/ ({minutes:.1f} min)")
     say(f"\nDone in {(time.time() - started) / 60:.0f} min. Logs: {run_dir.relative_to(ROOT)}/")
     say("Put it live:")
     say(f'  cd "{ROOT}"')
     say("  " + DEPLOY.format(version=next_version()))
-    held = sorted(set(reload) & commissioners.ids())
-    if held:   # the Commissioners aren't in MAIA yet (the MAIA step adds them): its loader would stop on their ids
-        say(f"MAIA: {len(held)} Commissioner(s) left out of the commands below until MAIA takes Commissioners ({', '.join(held)})")
-        reload = [m for m in reload if m not in held]
-    if reload:   # every MEP whose posts changed, texts or only counts: their counts, cards and posts in MAIA are stale
+    if reload:   # every MEP and Commissioner whose posts changed, texts or only counts: their counts, cards and posts in MAIA are stale
         # a delta (maia-ingest --delta, 1 Dec 2026): only new, changed and removed rows are written, each with its vector (from
         # the cache; only texts never embedded are paid for). It replaced a full reload with no vectors, which stripped every
         # unchanged post of its vector until a separate vectors run, for hours
         members = ",".join(reload)
-        say(f"MAIA (the {len(reload)} MEPs whose posts changed), what would change first (--check writes nothing), then for real:")
+        say(f"MAIA (the {len(reload)} members whose posts changed), what would change first (--check writes nothing), then for real:")
         say(f"  cd ../maia/maia-ingest && set -a && . ../maia-be/.env && set +a")
         say(f"  DATABASE_URL=postgresql://maia_ingest:local-ingest@localhost:5433/maia ../.venv/bin/python -m maia_ingest "
             f"--members {members} --only {MAIA_TABLES} --delta --check --embed openai")
